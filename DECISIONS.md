@@ -265,3 +265,21 @@
 - Rely on the planner to combine narrower indexes that do not match the lookup shape.
 - Add app-side caching before fixing the underlying relational access path.
 - Leave the path unindexed for the time-boxed slice despite it being a primary online operation.
+
+## ADR-021: Authorize returns HTTP 200 and denies (not 4xx) on missing tenant context
+
+**Context:** REST shape was reviewed before hand-off. NestJS defaults every `POST` to `201 Created`, so `POST /authorize` was returning `201` even though it creates nothing — it evaluates a decision. Separately, the authorize path reads tenant context from the `X-Operator-Id` header; the transport for tenant id is left under-specified by the brief.
+
+**Decision:**
+- Annotate `POST /authorize` with `@HttpCode(200)`. The endpoint always returns `200` with a body of `{ decision: "ALLOW" | "DENY", reason }` for both outcomes — a deny is a successful evaluation, not an HTTP error.
+- Keep `POST /vendor/webhook` at `202 Accepted` (async telemetry ingestion; duplicate redelivery is a `202` no-op), `404` for an unbound machine, and `400` for DTO/dialect violations.
+- Treat a missing/invalid `X-Operator-Id` as an undecidable authorization: the lookup throws, the use-case catches and returns `DENY/FAIL_CLOSED` (HTTP `200`), rather than a `400`. Wrongly denying a snack is recoverable; failing open is not.
+
+**Why:**
+- `200` is the semantically correct status for an evaluation endpoint that creates no resource.
+- Fail-closed-by-default on absent tenant context is consistent with the platform's safety invariant and is already proven by the authorize unit tests (dependency-throw → `DENY/FAIL_CLOSED`).
+
+**Alternatives rejected:**
+- Leave the `201` default — semantically wrong and misleading to API consumers.
+- Return `403/401` for a denied authorization — conflates an HTTP transport error with a domain decision.
+- Return `400` when `X-Operator-Id` is missing — would expose a fail-open-shaped branch on the safety-critical path; denying is the safer default.

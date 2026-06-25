@@ -45,7 +45,7 @@ describe("Authorize endpoint integration", () => {
       .post("/authorize")
       .set("x-operator-id", operatorId)
       .send({ machineId, badgeId })
-      .expect(201)
+      .expect(200)
       .expect({ decision: "ALLOW", reason: "ENTITLED" });
   });
 
@@ -58,7 +58,7 @@ describe("Authorize endpoint integration", () => {
       .post("/authorize")
       .set("x-operator-id", operatorId)
       .send({ machineId, badgeId })
-      .expect(201)
+      .expect(200)
       .expect({ decision: "DENY", reason: "NOT_ENTITLED" });
   });
 });

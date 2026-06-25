@@ -336,15 +336,15 @@ async function scenarioAuthorizeDenyUnknown(operator) {
 }
 
 async function scenarioAuthorizeFailClosed(operator) {
-  heading("Authorize · FAIL-CLOSED (decision cannot be made)");
+  heading("Authorize · invalid tenant context rejected");
   const machine = machineOf(operator, "Lobby-01");
   const badge = badgeOf(operator, "badge-active");
-  // No tenant context (missing x-operator-id): the lookup cannot run, so the
-  // use-case must deny rather than dispense. Never fail open.
+  // Tenant context is required at the ingress boundary. Missing or malformed
+  // x-operator-id is rejected with 400 before entering the authorize use-case.
   const res = await call("POST", "/authorize", { body: { machineId: machine.id, badgeId: badge.id } });
   printResult(
-    res.status === 200 && res.body?.decision === "DENY" && res.body?.reason === "FAIL_CLOSED",
-    "undecidable request returns 200 DENY/FAIL_CLOSED (never fail open)",
+    res.status === 400,
+    "missing x-operator-id is rejected with 400 at the boundary",
   );
 }
 

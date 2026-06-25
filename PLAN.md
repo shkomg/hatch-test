@@ -148,22 +148,22 @@ hatch/
 
 | Phase | Goal | Status | Updated | Acceptance gate |
 |---|---|---|---|---|
-| P0 | Repo + workspace + tooling scaffold | ⬜ | 2026-06-25 | `pnpm install` clean; `pnpm lint` runs |
-| P1 | ESLint boundaries — mechanical hexagon enforcement | ⬜ | — | Deliberate cross-layer import fails lint |
-| P2 | `contracts` shared kernel | ⬜ | — | `@hatch/contracts` builds; ids/events/ports exported |
-| P3 | DB schema + RLS + migrations | ⬜ | — | `db:migrate` applies; RLS enabled on all tenant tables |
-| P4 | `access` context (fail-closed authorize) | ⬜ | — | Fail-closed unit test green |
-| P5 | `metering` context (idempotent capture) | ⬜ | — | Duplicate-vend no-op unit test green |
-| P6 | Vendor ACL + binding table + in-process mock | ⬜ | — | Vendor payload → canonical `VendCaptured`, domain has no vendor types |
-| P7 | RLS cross-tenant negative test | ⬜ | — | Operator A cannot read Operator B rows |
-| P8 | Docker compose + README "run in 60s" | ⬜ | — | `docker compose up` → app + Postgres healthy |
+| P0 | Repo + workspace + tooling scaffold | ✅ | 2026-06-25 | `pnpm install`, `pnpm lint`, `pnpm test`, and `pnpm build` pass under Node 22 |
+| P1 | ESLint boundaries — mechanical hexagon enforcement | ✅ | 2026-06-25 | Deliberate application → adapter import fails lint; clean repo lint passes after removal |
+| P2 | `contracts` shared kernel | ✅ | 2026-06-25 | `pnpm --filter @hatch/contracts build` passes; ids/events/ports/tokens exported |
+| P3 | DB schema + RLS + migrations | ✅ | 2026-06-25 | `pnpm db:migrate` applies; catalog check shows RLS and FORCE RLS on all tenant tables |
+| P4 | `access` context (fail-closed authorize) | ✅ | 2026-06-25 | `pnpm vitest run authorize-access` green |
+| P5 | `metering` context (idempotent capture) | ✅ | 2026-06-25 | `pnpm vitest run capture-vend` green |
+| P6 | Vendor ACL + binding table + in-process mock | ✅ | 2026-06-25 | Webhook integration accepts duplicates, rejects unknown machines, and mock vendor endpoint responds |
+| P7 | RLS cross-tenant negative test | ✅ | 2026-06-25 | `pnpm test:rls` green under `app_user` |
+| P8 | Docker compose + README "run in 60s" | ✅ | 2026-06-25 | `docker compose up --build` starts healthy app + Postgres; mock vendor endpoint returns 201 |
 | P9 | Final audit & DECISIONS sync | ⬜ | — | All gates green; boundaries lint clean |
 
 ---
 
 ## Phase P0 — Scaffold the monorepo
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **Commands**
 ```bash
@@ -203,7 +203,7 @@ pnpm add -Dw vitest @vitest/coverage-v8 eslint eslint-plugin-boundaries typescri
 
 ## Phase P1 — Mechanical boundary enforcement (do this BEFORE writing core)
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 Set up the lint rule first so every subsequent file is checked as it is written. This is the "rigorous human check" axis made automatic.
 
@@ -253,7 +253,7 @@ Additionally add a hard rule that `@hatch/contracts` is allowed everywhere (exte
 
 ## Phase P2 — `contracts` shared kernel (design FIRST)
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **`packages/contracts/src/ids.ts`** — branded ids prevent mixing identifiers:
 ```ts
@@ -324,7 +324,7 @@ export interface VendRepositoryPort {
 
 ## Phase P3 — DB schema, RLS policies & migrations
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **`apps/api/src/shared/database/schema.ts`** (Drizzle + declarative RLS):
 ```ts
@@ -419,7 +419,7 @@ pnpm db:migrate      # apply to running Postgres
 
 ## Phase P4 — `access` context: fail-closed authorize
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **Domain (pure):**
 ```ts
@@ -511,7 +511,7 @@ describe("AuthorizeAccessUseCase", () => {
 
 ## Phase P5 — `metering` context: idempotent vend capture
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **Application — duplicate = no-op:**
 ```ts
@@ -562,7 +562,7 @@ it("captures a new vend exactly once and treats a redelivery as a no-op", async 
 
 ## Phase P6 — Vendor ACL, binding table & in-process mock
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **Anti-corruption layer (`adapters/outbound/vendor-telemetry.adapter.ts`)** — the ONLY place vendor dialect exists:
 ```ts
@@ -611,7 +611,7 @@ export class VendorTelemetryAdapter {
 
 ## Phase P7 — RLS cross-tenant negative test (security, weighted heavily)
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **`test/rls.cross-tenant.spec.ts`** — proven at the DB layer, not in app `WHERE` clauses:
 ```ts
@@ -644,7 +644,7 @@ pnpm vitest run test/rls.cross-tenant.spec.ts --sequence.concurrent=false
 
 ## Phase P8 — Containerize (run in 60 seconds)
 
-**Status:** ⬜ Not started · **Updated:** 2026-06-25
+**Status:** ✅ Done · **Updated:** 2026-06-25
 
 **`docker-compose.yml`**
 ```yaml

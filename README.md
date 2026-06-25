@@ -1,0 +1,56 @@
+# Hatch
+
+Multi-tenant access and metering slice for the Hatch campus cashless-vending platform.
+
+## Requirements
+
+- Node.js 22
+- pnpm 9
+- Docker
+
+## Install
+
+```bash
+source ~/.nvm/nvm.sh
+nvm use 22
+corepack enable
+corepack prepare pnpm@9.0.0 --activate
+pnpm install
+```
+
+## Run in 60 Seconds
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+The API listens on `http://localhost:3000`.
+The PostgreSQL admin role is exposed on `localhost:55432` to avoid common local `5432` collisions.
+
+## Commands
+
+```bash
+pnpm lint
+pnpm build
+pnpm test
+pnpm test:rls
+pnpm db:generate
+pnpm db:migrate
+```
+
+## DB-Backed Test Run
+
+```bash
+DATABASE_URL=postgres://hatch:hatch@localhost:55432/hatch \
+APP_DB_URL=postgres://app_user:change_me_app_password@localhost:55432/hatch \
+pnpm test
+```
+
+The app role password is provisioned from `APP_DB_URL`; avoid committing real credentials and rotate any local default before shared environments.
+
+## Endpoints
+
+- `POST /authorize`
+- `POST /vendor/webhook`
+- `POST /vendor-mock/vend`

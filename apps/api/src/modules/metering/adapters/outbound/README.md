@@ -1,0 +1,1 @@
+Reserved for metering outbound adapters such as repositories and vendor ACL code.Phase P0 placeholder for the metering outbound adapters layer.

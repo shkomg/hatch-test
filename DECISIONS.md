@@ -249,3 +249,19 @@
 - Rely on commit messages only.
 - Scatter curation notes only across ad-hoc PR comments.
 - Duplicate long-form rationale in every ADR regardless of scope.
+
+## ADR-020: Add a composite entitlement lookup index for authorize hot path
+
+**Context:** The authorize flow filters entitlements by operator, badge, and machine on every badge tap. Without a supporting composite index, the database can degrade toward tenant-local scans as entitlement volume grows.
+
+**Decision:** Add a composite btree index on `entitlements(operator_id, badge_id, machine_id)` and ship it as an explicit up migration.
+
+**Why:**
+- Aligns the physical schema with the hot-path repository lookup used by authorization.
+- Preserves the fail-closed semantics without paying unnecessary lookup cost under load.
+- Improves the asymptotic behavior of authorize reads from scan-like growth toward indexed lookup.
+
+**Alternatives rejected:**
+- Rely on the planner to combine narrower indexes that do not match the lookup shape.
+- Add app-side caching before fixing the underlying relational access path.
+- Leave the path unindexed for the time-boxed slice despite it being a primary online operation.

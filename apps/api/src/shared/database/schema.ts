@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  index,
   integer,
   pgPolicy,
   pgTable,
@@ -66,7 +67,12 @@ export const entitlements = pgTable(
     machineId: uuid("machine_id").notNull().references(() => machines.id),
     active: boolean("active").notNull().default(true),
   },
-  () => [
+  (table) => [
+    index("entitlements_operator_badge_machine_idx").on(
+      table.operatorId,
+      table.badgeId,
+      table.machineId,
+    ),
     pgPolicy("entitlements_tenant_isolation", {
       for: "all",
       using: operatorScope,

@@ -1,0 +1,1 @@
+CREATE INDEX "entitlements_operator_badge_machine_idx" ON "entitlements" USING btree ("operator_id","badge_id","machine_id");

@@ -1,0 +1,68 @@
+## Tools selection and argumentation
+
+## 1. Database Access Layer: Selection of Drizzle ORM
+We selected **Drizzle ORM** over Prisma and TypeORM for this project. This choice was driven entirely by the non-negotiable requirements of Hexagonal Architecture and robust Row-Level Security (RLS).
+
+### Justification:
+* **Preserving Domain Purity:** Hexagonal architecture mandates that the `domain/` layer must remain pure and free of database-vendor dependencies. Unlike Prisma (which generates heavy, monolithic types that leak into application layers), Drizzle uses modular, standard TypeScript objects. This allowed us to keep all database schema definitions isolated strictly inside `adapters/outbound/postgres/`, mapping them to pure domain aggregates through clean outbound ports.
+* **Declarative RLS As Code:** The requirements state that multi-tenant isolation must be enforced at the database layer via RLS. Drizzle is the only modern ORM that supports declarative Postgres RLS policies natively in TypeScript code via `pgPolicy()`. This eliminates the risk of silent failures caused by drift between the application schema and hand-written raw SQL migration scripts.
+* **Zero-Overhead Idempotency:** To support the `CaptureVendUseCase` requirement of a `UNIQUE` idempotency key with a fail-safe no-op, Drizzle allows us to write performant `ON CONFLICT DO NOTHING` SQL clauses natively within type-safe insert statements.
+
+## 2. Migration Tooling: Drizzle-Kit
+We selected **drizzle-kit** as our migration runner. 
+* **Docker Composition Lifecycle:** It integrates flawlessly into our multi-stage Docker environment. Migrations are automatically generated from our TypeScript code and executed during the Docker container's bootstrap phase via an inline `npm run db:migrate` command, fulfilling the "run in 60 seconds" criteria.
+
+## 3. Test Runner: Vitest
+We selected **Vitest** over Jest as our test runner.
+
+### Justification:
+* **Decoupled Architecture Verification:** Vitest allowed us to verify our Hexagonal 'Dependency Rule' efficiently. Our `domain/` and `application/` unit tests execute with absolute zero framework overhead, verifying use-case policies (like the `BinaryEntitlementStrategy` fail-closed path) purely via mocked port interfaces.
+* **Native TypeScript Integration:** Vitest eliminates the fragile compilation layers traditionally associated with Jest (`ts-jest`), allowing instant type evaluation across our monorepo workspaces and shared `contracts` kernel.
+* **Deterministic Isolation for RLS Smoke Tests:** Because Postgres RLS testing relies heavily on request-scoped database sessions, concurrent data mutations can pollute transactional context. Vitest allows us to isolate our cross-tenant negative smoke tests sequentially, validating that Postgres securely denies access to unauthorized tenant records under strict user-story simulations.
+
+
+# User Stories & Edge Cases
+
+**Context:** We need to account for the full spectrum of system behaviors, prioritizing the two non-negotiable rules: fail-closed authorization and exactly-once vend capture.
+**Decision:** Implementation will be driven by the following user stories, ensuring edge and margin cases are handled explicitly at the domain boundary.
+
+**Access Context (Authorize):**
+
+* **Happy Path:** As an entitled user, when I tap my badge at a machine, the system verifies my active entitlement and commands a dispense.
+* **Edge Case (Fail-Closed):** As a user, if the authorization service cannot reach the database or times out, the system denies the dispense to prevent unrecoverable loss of goods.
+* **Edge Case (Unauthorized):** As a user with an inactive or revoked badge, when I tap the machine, the system denies the dispense and logs an audited denial.
+* **Margin Case (Cross-Tenant Badge):** As an operator, if a badge belonging to Operator B is tapped at my machine, the RLS policy prevents the system from reading the badge, resulting in a clean denial and logging an unrecognized badge.
+
+**Metering Context (Vend Capture):**
+
+* **Happy Path:** As the system, when a valid vend event is received from the vendor webhook, I record it exactly once for future billing.
+* **Edge Case (Duplicate Delivery):** As the system, when the vendor network retries and delivers the exact same vend event (identical idempotency key), I treat the operation as a successful no-op and return a 200/204 to acknowledge receipt without double-counting.
+* **Margin Case (Concurrent Duplicates):** As the system, if two identical vend events arrive at the exact same millisecond, the database's `UNIQUE` constraint on the idempotency key rejects the second transaction, ensuring data integrity.
+* **Margin Case (Unknown Machine):** As the system, if telemetry arrives for a machine not mapped in the anti-corruption binding table, the event is rejected before entering the core domain.
+
+---
+
+# Unclarified Design & Architecture Assumptions
+
+**Context:** The brief leaves certain operational mechanisms ambiguous, particularly around vendor integration and tenant resolution.
+**Decision:** I have made the following defensible assumptions to keep the scope contained while maintaining architectural purity.
+
+**Assumption 1: Tenant Context Resolution**
+
+* **Ambiguity:** How does the inbound HTTP request know which operator context to apply for the RLS policy?
+* **Resolution:** For this 4-hour slice, the inbound HTTP requests (e.g., the telemetry webhook) will include a header (e.g., `X-Operator-Id` or a specific API key) that an HTTP middleware extracts. This ID is then passed down to the Outbound Adapter layer to `SET LOCAL app.current_operator_id` in the database transaction, activating the RLS boundaries.
+
+**Assumption 2: Vendor Mock Architecture**
+
+* **Ambiguity:** The brief states "in-process mock vendor — no separate container" but requires an external vendor flow.
+* **Resolution:** I will implement a `MockVendorModule` within the NestJS application. It will run in the same Node process but will communicate with the core system purely through the public HTTP inbound ports (or simulated local HTTP calls). It will not share any code, types, or direct service injections with the core application, acting as a logical "black box" that happens to share the same runtime.
+
+**Assumption 3: The Binding Table Location**
+
+* **Ambiguity:** Where does the binding table (mapping vendor machine IDs to our canonical machine IDs) live?
+* **Resolution:** The binding table is exclusively owned by the `VendorTelemetryAdapter`. The core domain is entirely unaware of it. When the webhook receives a payload, the adapter queries this table, translates the payload into a canonical `VendCaptured` event, and passes it to the `CaptureVendUseCase` through the inbound port.
+
+**Assumption 4: "Sync Deadline" and Unsettled States**
+
+* **Ambiguity:** The glossary mentions "Unsettled" states for dropped consumption.
+* **Resolution:** As explicitly noted in the brief, this is out of scope for the 4-hour slice. The current implementation assumes all authorized dispenses result in a eventually-delivered vend telemetry event. Reconciling missed events is deferred to a future background worker.

@@ -18,7 +18,7 @@ CREATE TABLE "entitlements" (
 ALTER TABLE "entitlements" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "entitlements" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "machine_bindings" (
-	"vendor_machine_code" text PRIMARY KEY NOT NULL,
+	"external_machine_code" text PRIMARY KEY NOT NULL,
 	"operator_id" uuid NOT NULL,
 	"machine_id" uuid NOT NULL
 );

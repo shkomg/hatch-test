@@ -162,8 +162,8 @@
       "name": "machine_bindings",
       "schema": "",
       "columns": {
-        "vendor_machine_code": {
-          "name": "vendor_machine_code",
+        "external_machine_code": {
+          "name": "external_machine_code",
           "type": "text",
           "primaryKey": true,
           "notNull": true

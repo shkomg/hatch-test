@@ -48,7 +48,11 @@ async function provisionAppRole() {
       $$;
     `);
 
-    await pool.query(`ALTER ROLE "${roleName}" WITH LOGIN PASSWORD '${escapedPassword}'`);
+    await pool.query(`ALTER ROLE "${roleName}" RESET ALL`);
+
+    await pool.query(
+      `ALTER ROLE "${roleName}" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION PASSWORD '${escapedPassword}'`,
+    );
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${roleName}"`);
     await pool.query(`GRANT USAGE ON SCHEMA drizzle TO "${roleName}"`);
     await pool.query(

@@ -58,7 +58,10 @@ export async function provisionAppRole(
       $$;
     `);
 
-    await adminPool.query(`ALTER ROLE "${appRole}" WITH LOGIN PASSWORD '${escapedPassword}'`);
+    await adminPool.query(`ALTER ROLE "${appRole}" RESET ALL`);
+    await adminPool.query(
+      `ALTER ROLE "${appRole}" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION PASSWORD '${escapedPassword}'`,
+    );
     await adminPool.query(`GRANT USAGE ON SCHEMA public TO "${appRole}"`);
     await adminPool.query(`GRANT USAGE ON SCHEMA drizzle TO "${appRole}"`);
     await adminPool.query(
@@ -167,7 +170,7 @@ export async function seedVend(databaseUrl: string, operatorId: string, machineI
   }
 }
 
-export async function seedMachineBinding(databaseUrl: string, operatorId: string, machineId: string, vendorMachineCode: string) {
+export async function seedMachineBinding(databaseUrl: string, operatorId: string, machineId: string, machineCode: string) {
   const { pool, db } = createTestDatabase(databaseUrl);
 
   try {
@@ -175,7 +178,7 @@ export async function seedMachineBinding(databaseUrl: string, operatorId: string
       await tx.insert(schema.machineBindings).values({
         operatorId,
         machineId,
-        vendorMachineCode,
+        machineCode,
       });
     });
   } finally {

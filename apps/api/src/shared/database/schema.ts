@@ -100,7 +100,7 @@ export const vends = pgTable(
 export const machineBindings = pgTable(
   "machine_bindings",
   {
-    vendorMachineCode: text("vendor_machine_code").primaryKey(),
+    machineCode: text("external_machine_code").primaryKey(),
     operatorId: uuid("operator_id").notNull().references(() => operators.id),
     machineId: uuid("machine_id").notNull().references(() => machines.id),
   },

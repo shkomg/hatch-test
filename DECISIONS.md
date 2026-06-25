@@ -97,10 +97,46 @@ We selected **Vitest** over Jest as our test runner.
 
 **Context:** Vendor payload key names (`mdb_machine`, `dex_qty`, etc.) were present in multiple files (inbound DTOs and mock module), weakening anti-corruption guarantees.
 
-**Decision:** Centralize vendor dialect key literals in one outbound file: `apps/api/src/modules/metering/adapters/outbound/vendor-dialect.surface.ts`. Inbound DTO properties are canonical and mapped via `@Expose(...)` to these keys. Add ESLint restriction so those literals are forbidden elsewhere under `apps/api/src/**`.
+**Decision:** Centralize vendor dialect key literals in one outbound file: `apps/api/src/modules/metering/adapters/outbound/vendor-telemetry.adapter.ts`. Keep any vendor-to-canonical mapping helper in this same adapter file, and block vendor dialect literals elsewhere via ESLint.
 
 **Why:** Keeps vendor vocabulary on the ACL rim and makes violations mechanically detectable during lint.
 
 **Alternatives rejected:**
 - Allowing repeated vendor literals in inbound/mock code: increases leakage risk over time.
 - Runtime-only convention without lint enforcement: drift-prone and review-dependent.
+
+## ADR-010: Enforce strict single-file vendor dialect confinement in outbound ACL
+
+**Context:** The anti-corruption requirement states the vendor dialect must live in exactly one outbound adapter surface. The prior shape split dialect artifacts across `vendor-dialect.surface.ts` and inbound webhook DTO/controller imports, which made the boundary less strict even though literals were centralized.
+
+**Decision:** Move the vendor dialect keys, webhook DTO shape, and vendor-to-canonical mapping helper into one file: `apps/api/src/modules/metering/adapters/outbound/vendor-telemetry.adapter.ts`. Inbound webhook code now imports only canonical seams from that adapter file and no longer carries a separate vendor dialect file.
+
+**Why:** This makes the anti-corruption boundary mechanically obvious and single-homed: one outbound adapter owns the translation vocabulary, reducing leakage risk and review ambiguity.
+
+**Alternatives rejected:**
+- Keeping a separate `vendor-dialect.surface.ts`: still split the dialect across files and references.
+- Duplicating vendor keys in inbound DTO/controller: directly violates strict confinement.
+
+## ADR-011: Force app role security attributes on every provisioning run
+
+**Context:** Provisioning previously created hardened role attributes only when a role did not exist. Existing roles were only password-reset, allowing drift in security-critical attributes over time.
+
+**Decision:** Make provisioning always execute a full `ALTER ROLE` baseline for the app role (LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOINHERIT, NOBYPASSRLS) along with password reset, after create-if-missing.
+
+**Why:** Ensures repeatable least-privilege posture and prevents legacy or manually edited role settings from bypassing intended tenancy security controls.
+
+**Alternatives rejected:**
+- Create-if-missing only: does not remediate drift on existing environments.
+- Manual DBA runbooks for role correction: non-deterministic and easy to miss in CI/local bootstrap flows.
+
+## ADR-012: Rename machine binding column to external_machine_code
+
+**Context:** We previously used `vendor_machine_code` for the machine binding primary key. That name leaks vendor-specific wording into shared database artifacts (`schema.ts`, migration SQL, snapshot metadata), while we now enforce stricter anti-corruption confinement where vendor vocabulary is single-homed in the outbound ACL adapter file.
+
+**Decision:** Rename the binding column and field to neutral naming: `external_machine_code` / `machineCode` in schema, migration, and migration metadata.
+
+**Why:** Preserves technical meaning (external system machine identifier) without carrying `vendor_` vocabulary across shared infrastructure files, keeping the dialect boundary clearer and reviewer interpretation stricter.
+
+**Alternatives rejected:**
+- Keeping `vendor_machine_code`: semantically fine, but weaker under strict anti-corruption review criteria.
+- Introducing dual aliases in DB: adds complexity and migration noise for no functional gain.

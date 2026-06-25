@@ -51,6 +51,7 @@ pnpm test
 
 The app role password is provisioned from `APP_DB_URL`; avoid committing real credentials and rotate any local default before shared environments.
 The runtime NestJS database client requires `APP_DB_URL` and does not fall back to `DATABASE_URL`.
+Machine bindings use neutral external naming (`external_machine_code`) to keep vendor dialect vocabulary confined to the ACL boundary.
 
 ## Endpoints
 

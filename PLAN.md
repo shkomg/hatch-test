@@ -378,7 +378,7 @@ export const vends = pgTable("vends", {
 
 // Vendor binding table — owned by the ACL, NOT the domain.
 export const machineBindings = pgTable("machine_bindings", {
-  vendorMachineCode: text("vendor_machine_code").primaryKey(),
+  machineCode: text("external_machine_code").primaryKey(),
   operatorId: uuid("operator_id").notNull().references(() => operators.id),
   machineId: uuid("machine_id").notNull().references(() => machines.id),
 });
@@ -581,7 +581,7 @@ export class VendorTelemetryAdapter {
 
   async ingest(raw: VendorMdbEvent): Promise<"ACCEPTED" | "UNKNOWN_MACHINE"> {
     const binding = await this.db.query.machineBindings.findFirst({
-      where: eq(machineBindings.vendorMachineCode, raw.mdb_machine),
+      where: eq(machineBindings.machineCode, raw.mdb_machine),
     });
     if (!binding) return "UNKNOWN_MACHINE"; // rejected before entering the core
 

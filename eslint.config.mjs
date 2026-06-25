@@ -68,7 +68,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ["apps/api/src/modules/metering/adapters/outbound/vendor-dialect.surface.ts"],
+    files: ["apps/api/src/modules/metering/adapters/outbound/vendor-telemetry.adapter.ts"],
     rules: {
       "no-restricted-syntax": "off",
     },

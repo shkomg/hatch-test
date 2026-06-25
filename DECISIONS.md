@@ -283,3 +283,18 @@
 - Leave the `201` default — semantically wrong and misleading to API consumers.
 - Return `403/401` for a denied authorization — conflates an HTTP transport error with a domain decision.
 - Return `400` when `X-Operator-Id` is missing — would expose a fail-open-shaped branch on the safety-critical path; denying is the safer default.
+
+## ADR-022: Color-coded end-to-end demo runner for hand-off presentation
+
+**Context:** The slice needed a fast, legible way to demonstrate every critical path live during the hand-off call without reading test source.
+
+**Decision:** Add `apps/api/scripts/demo.mjs` (run via `pnpm demo`) — a dependency-light Node script (`pg` + global `fetch`) that fires real HTTP requests at a running stack and prints each request/response with a PASS/FAIL assertion. It covers authorize ALLOW / NOT_ENTITLED / FAIL_CLOSED, exactly-once capture (duplicate = `202` no-op, verified as one DB row), unknown-machine `404`, DTO/vendor-dialect `400`, and cross-tenant RLS isolation proven via the non-superuser `APP_DB_URL` role.
+
+**Why:**
+- Reuses the same seams as the system (HTTP in, DB out) so the demo is an honest integration check, not a mock.
+- Seeds non-destructively with random ids per run; reads `DATABASE_URL`, `APP_DB_URL`, `PORT` from `.env`.
+- Exits non-zero on any failed scenario, so it doubles as a smoke check.
+
+**Alternatives rejected:**
+- A Bash + `curl` + `jq` script — would need `psql` seeding and raw `SET LOCAL` for the RLS proof, duplicating logic and adding a `jq` dependency.
+- A new Vitest suite — not a runnable presentation artifact and harder to narrate live.

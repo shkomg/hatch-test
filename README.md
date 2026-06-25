@@ -28,6 +28,24 @@ docker compose up --build
 The API listens on `http://localhost:${PORT}` from your `.env` file.
 The PostgreSQL admin role is exposed on `localhost:55432` to avoid common local `5432` collisions.
 
+## Demo
+
+With the stack running (`docker compose up`), run a guided, color-coded walkthrough that
+fires real HTTP requests and prints each request/response plus a PASS/FAIL check:
+
+```bash
+pnpm demo
+```
+
+It opens by seeding a two-operator topology and printing it hierarchically
+(operator → machines/vendor codes → badges → entitlements), then exercises every
+critical path end-to-end: authorize ALLOW / NOT_ENTITLED / fail-closed, exactly-once
+vend capture (duplicate redelivery is a 202 no-op), unknown-machine 404, DTO/vendor-dialect
+400s, and cross-tenant RLS isolation proven at the DB layer. It closes with a recorded-telemetry
+report: the authorize attempt log plus vendor-like per-fleet / per-machine vend rollups read
+back through the RLS-scoped app role. Seeding is non-destructive (random ids per run) and
+reads `DATABASE_URL`, `APP_DB_URL`, and `PORT` from `.env`.
+
 ## Commands
 
 ```bash

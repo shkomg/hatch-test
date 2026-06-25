@@ -46,6 +46,9 @@ describeIfDatabase("RLS cross-tenant isolation", () => {
 
     expect(adminRows).toHaveLength(2);
 
+    const rowsWithoutTenantContext = await db.select().from(schema.vends);
+    expect(rowsWithoutTenantContext).toHaveLength(0);
+
     const rowsForA = await withTenant(db, operatorA, (tx) => tx.select().from(schema.vends));
     expect(rowsForA).toHaveLength(1);
     expect(rowsForA[0]?.operatorId).toBe(operatorA);

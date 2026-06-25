@@ -12,11 +12,12 @@ const DIALECT_LITERALS = [
   "vend_token",
   "badge_ref",
 ] as const;
-const NON_TS_GUARD_FILES = [
-  join(process.cwd(), "apps/api/migrations/0000_smiling_forge.sql"),
-  join(process.cwd(), "apps/api/migrations/meta/0000_snapshot.json"),
-  join(process.cwd(), "README.md"),
-];
+const REPO_ROOT = process.cwd();
+const NARRATIVE_DOC_EXCLUSIONS = new Set([
+  "ASSIGNMENT.md",
+  "DECISIONS.md",
+  "PLAN.md",
+]);
 
 function getTypeScriptFiles(dir: string): string[] {
   const entries = readdirSync(dir, { withFileTypes: true });
@@ -36,6 +37,41 @@ function getTypeScriptFiles(dir: string): string[] {
   }
 
   return files;
+}
+
+function getFilesByExtension(dir: string, extensions: string[]): string[] {
+  const entries = readdirSync(dir, { withFileTypes: true });
+  const files: string[] = [];
+
+  for (const entry of entries) {
+    const fullPath = join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      files.push(...getFilesByExtension(fullPath, extensions));
+      continue;
+    }
+
+    if (entry.isFile() && extensions.some((ext) => fullPath.endsWith(ext))) {
+      files.push(fullPath);
+    }
+  }
+
+  return files;
+}
+
+function getGuardedNonTsFiles(): string[] {
+  const migrationFiles = getFilesByExtension(join(REPO_ROOT, "apps/api/migrations"), [".sql", ".json"]);
+  const markdownFiles = getFilesByExtension(REPO_ROOT, [".md"]).filter((path) => {
+    const normalized = path.replace(`${REPO_ROOT}/`, "");
+
+    if (normalized.startsWith(".github/")) {
+      return false;
+    }
+
+    return !NARRATIVE_DOC_EXCLUSIONS.has(normalized);
+  });
+
+  return [...migrationFiles, ...markdownFiles];
 }
 
 describe("vendor dialect literals guard", () => {
@@ -59,10 +95,10 @@ describe("vendor dialect literals guard", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps vendor dialect literals out of selected SQL/docs artifacts", () => {
+  it("keeps vendor dialect literals out of migrations and guarded docs artifacts", () => {
     const violations: string[] = [];
 
-    for (const filePath of NON_TS_GUARD_FILES) {
+    for (const filePath of getGuardedNonTsFiles()) {
       const content = readFileSync(filePath, "utf8");
 
       for (const token of DIALECT_LITERALS) {

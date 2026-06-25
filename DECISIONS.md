@@ -210,3 +210,42 @@
 - Keep conditional skips.
 - Keep strict manual env export without deterministic resolver.
 - Move security-critical checks off default test path.
+
+## ADR-017: Explicit DTO seam for vendor webhook ingress validation
+
+**Context:** Reviewer baseline found missing explicit DTO validation at the vendor webhook seam; current controller contract accepts `unknown` payload.
+
+**Decision:** Define a dedicated inbound DTO contract (`VendorWebhookDto`) in metering inbound adapters and require controller wiring to typed `@Body()` validation at the seam.
+
+**Why:** Makes ingress validation contractual and reviewable, while keeping translation and business semantics in ports/use-cases.
+
+**Alternatives rejected:**
+- Keep `unknown` payload and rely on downstream adapter checks only.
+- Move validation into use-case logic.
+- Introduce vendor dialect terms into domain/application validation types.
+
+## ADR-018: Single Node runtime preflight sourced from .nvmrc
+
+**Context:** Reviewer baseline found reproducibility ambiguity around Node version preflight (naming/runtime mismatch and uneven command coverage).
+
+**Decision:** Replace hardcoded preflight with a single `.nvmrc`-driven script (`scripts/require-node-runtime.mjs`) and gate root commands (`lint`, `build`, `test`, `test:rls`, `db:*`, `start`) through it.
+
+**Why:** Establishes one runtime source of truth and fail-fast behavior for all review-critical workflows.
+
+**Alternatives rejected:**
+- Keep hardcoded Node-major checks disconnected from `.nvmrc`.
+- Gate only tests, leaving other commands non-deterministic.
+- Depend on human convention (`nvm use`) without command-level enforcement.
+
+## ADR-019: Repository-level AI curation log for stage traceability
+
+**Context:** Reviewer baseline requested stronger traceability for AI-driven curation decisions beyond commit history and ADR prose alone.
+
+**Decision:** Add `docs/ai-curation-log.md` with a structured template linking prompt intent, touched files, curation actions, verification evidence, and ADR references.
+
+**Why:** Improves auditability of agent outputs and human overrides across architect/coder/sec-tester/reviewer stages.
+
+**Alternatives rejected:**
+- Rely on commit messages only.
+- Scatter curation notes only across ad-hoc PR comments.
+- Duplicate long-form rationale in every ADR regardless of scope.

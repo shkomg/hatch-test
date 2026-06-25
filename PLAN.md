@@ -27,6 +27,8 @@ This is the executable build plan. Every phase carries an **explicit status**, t
 - **Dependency rule** — `domain/` and `application/` import only `ports/` + the `contracts` kernel. Mechanically enforced by `eslint-plugin-boundaries` (Phase 1).
 - **Ports via DI tokens** — each outbound port is a `Symbol`/`const` token; adapters bind to it in the module. The core depends on the interface, never the adapter.
 - **Fail-closed & exactly-once** — the two behaviors that get dedicated tests before they are considered done.
+- **Runtime reproducibility** — all root commands must pass a Node major-version preflight sourced from `.nvmrc`.
+- **AI-curation traceability** — architect/coder/reviewer stages log key curation decisions in `docs/ai-curation-log.md`.
 
 ---
 

@@ -43,9 +43,44 @@ function isPositiveInt(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1;
 }
 
+function fromCanonicalPayload(payload: Record<string, unknown>): MeteringTelemetryIngress | null {
+  const externalMachineCode = payload.externalMachineCode;
+  const quantity = payload.quantity;
+  const unitPriceMinor = payload.unitPriceMinor;
+  const idempotencyKey = payload.idempotencyKey;
+  const badgeRef = payload.badgeRef;
+  const occurredAt = payload.occurredAt;
+
+  if (!isString(externalMachineCode) || !isPositiveInt(quantity) || !isNonNegativeInt(unitPriceMinor)) {
+    return null;
+  }
+
+  if (!isString(idempotencyKey) || !isString(badgeRef)) {
+    return null;
+  }
+
+  if (occurredAt !== undefined && !isString(occurredAt)) {
+    return null;
+  }
+
+  return {
+    externalMachineCode,
+    quantity,
+    unitPriceMinor,
+    idempotencyKey,
+    badgeRef,
+    occurredAt,
+  };
+}
+
 function toCanonicalVendorTelemetry(payload: unknown): MeteringTelemetryIngress | null {
   if (!isObject(payload)) {
     return null;
+  }
+
+  const canonicalPayload = fromCanonicalPayload(payload);
+  if (canonicalPayload) {
+    return canonicalPayload;
   }
 
   const machineCode = payload[VENDOR_DIALECT_KEYS.machineCode];

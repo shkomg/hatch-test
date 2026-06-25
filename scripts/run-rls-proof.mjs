@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import "./require-node22.mjs";
+import "./require-node-runtime.mjs";
 import { resolveTestEnv } from "./test-env.mjs";
 
 const env = resolveTestEnv(["DATABASE_URL", "APP_DB_URL"]);

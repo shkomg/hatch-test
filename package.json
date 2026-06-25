@@ -7,13 +7,13 @@
     "node": ">=22 <23"
   },
   "scripts": {
-    "build": "pnpm -r build",
-    "lint": "eslint .",
-    "test": "node scripts/run-test-suite.mjs",
-    "test:rls": "node scripts/run-rls-proof.mjs",
-    "db:generate": "pnpm --filter @hatch/api exec drizzle-kit generate",
-    "db:migrate": "pnpm --filter @hatch/api exec drizzle-kit migrate",
-    "start": "pnpm --filter @hatch/api start"
+    "build": "node scripts/require-node-runtime.mjs && pnpm -r build",
+    "lint": "node scripts/require-node-runtime.mjs && eslint .",
+    "test": "node scripts/require-node-runtime.mjs && node scripts/run-test-suite.mjs",
+    "test:rls": "node scripts/require-node-runtime.mjs && node scripts/run-rls-proof.mjs",
+    "db:generate": "node scripts/require-node-runtime.mjs && pnpm --filter @hatch/api exec drizzle-kit generate",
+    "db:migrate": "node scripts/require-node-runtime.mjs && pnpm --filter @hatch/api exec drizzle-kit migrate",
+    "start": "node scripts/require-node-runtime.mjs && pnpm --filter @hatch/api start"
   },
   "devDependencies": {
     "@eslint/js": "^9.30.1",

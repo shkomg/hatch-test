@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ValidationPipe, type INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { Test } from "@nestjs/testing";
+import { eq } from "drizzle-orm";
 
 import { AppModule } from "../src/app.module.js";
 import { schema } from "../src/shared/database/schema.js";
@@ -18,7 +19,10 @@ import {
   seedOperatorGraph,
 } from "./setup-db.js";
 
-describe("Vendor webhook integration", () => {
+const hasDatabaseEnv = Boolean(process.env.DATABASE_URL && process.env.APP_DB_URL);
+const describeIfDatabase = hasDatabaseEnv ? describe : describe.skip;
+
+describeIfDatabase("Vendor webhook integration", () => {
   let adminDatabaseUrl: string;
   let pool: ReturnType<typeof createTestDatabase>["pool"];
   let db: ReturnType<typeof createTestDatabase>["db"];
@@ -55,11 +59,11 @@ describe("Vendor webhook integration", () => {
     await seedMachineBinding(adminDatabaseUrl, operatorId, machineId, "vendor-machine-1");
 
     const payload = {
-      mdb_machine: "vendor-machine-1",
-      dex_qty: 1,
-      vendor_price_cents: 150,
-      vend_token: "vend-token-1",
-      badge_ref: badgeId,
+      externalMachineCode: "vendor-machine-1",
+      quantity: 1,
+      unitPriceMinor: 150,
+      idempotencyKey: "vend-token-1",
+      badgeRef: badgeId,
     };
 
     await request(app.getHttpServer()).post("/vendor/webhook").set("x-operator-id", operatorId).send(payload).expect(202);
@@ -70,17 +74,17 @@ describe("Vendor webhook integration", () => {
     expect(rows[0]?.idempotencyKey).toBe("vend-token-1");
   });
 
-  it("treats concurrent duplicate deliveries as a no-op and returns 2xx for both", async () => {
+  it("accepts concurrent duplicate deliveries as a no-op and persists one vend", async () => {
     const operatorId = createOperatorId();
     const { machineId, badgeId } = await seedOperatorGraph(adminDatabaseUrl, operatorId);
-    await seedMachineBinding(adminDatabaseUrl, operatorId, machineId, "vendor-machine-concurrent");
+    await seedMachineBinding(adminDatabaseUrl, operatorId, machineId, "vendor-machine-concurrent-1");
 
     const payload = {
-      mdb_machine: "vendor-machine-concurrent",
-      dex_qty: 1,
-      vendor_price_cents: 275,
-      vend_token: "vend-token-concurrent-1",
-      badge_ref: badgeId,
+      externalMachineCode: "vendor-machine-concurrent-1",
+      quantity: 1,
+      unitPriceMinor: 150,
+      idempotencyKey: "vend-token-concurrent-1",
+      badgeRef: badgeId,
     };
 
     const [first, second] = await Promise.all([
@@ -91,9 +95,10 @@ describe("Vendor webhook integration", () => {
     expect(first.status).toBe(202);
     expect(second.status).toBe(202);
 
-    const rows = await withTenant(db, operatorId, (tx) => tx.select().from(schema.vends));
+    const rows = await withTenant(db, operatorId, (tx) =>
+      tx.select().from(schema.vends).where(eq(schema.vends.idempotencyKey, "vend-token-concurrent-1")),
+    );
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.idempotencyKey).toBe("vend-token-concurrent-1");
   });
 
   it("rejects unknown machine bindings", async () => {
@@ -104,16 +109,47 @@ describe("Vendor webhook integration", () => {
       .post("/vendor/webhook")
       .set("x-operator-id", operatorId)
       .send({
-        mdb_machine: "missing-machine",
-        dex_qty: 1,
-        vendor_price_cents: 150,
-        vend_token: "vend-token-2",
-        badge_ref: createOperatorId(),
+        externalMachineCode: "missing-machine",
+        quantity: 1,
+        unitPriceMinor: 150,
+        idempotencyKey: "vend-token-2",
+        badgeRef: createOperatorId(),
       })
       .expect(404);
   });
 
-  it("rejects malformed payloads with 400", async () => {
+  it("rejects payloads missing required DTO fields with 400", async () => {
+    const operatorId = createOperatorId();
+
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorId)
+      .send({
+        quantity: 1,
+        unitPriceMinor: 150,
+        idempotencyKey: "vend-token-bad-1",
+        badgeRef: createOperatorId(),
+      })
+      .expect(400);
+  });
+
+  it("rejects DTO type and range violations with 400", async () => {
+    const operatorId = createOperatorId();
+
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorId)
+      .send({
+        externalMachineCode: "vendor-machine-2",
+        quantity: "not-a-number",
+        unitPriceMinor: -1,
+        idempotencyKey: "vend-token-bad-2",
+        badgeRef: createOperatorId(),
+      })
+      .expect(400);
+  });
+
+  it("rejects raw vendor dialect payloads at the DTO seam with 400", async () => {
     const operatorId = createOperatorId();
 
     await request(app.getHttpServer())
@@ -121,9 +157,10 @@ describe("Vendor webhook integration", () => {
       .set("x-operator-id", operatorId)
       .send({
         mdb_machine: "vendor-machine-2",
-        dex_qty: 0,
-        vendor_price_cents: -1,
-        vend_token: "vend-token-bad",
+        dex_qty: 1,
+        vendor_price_cents: 150,
+        vend_token: "vend-token-bad-3",
+        badge_ref: createOperatorId(),
       })
       .expect(400);
   });

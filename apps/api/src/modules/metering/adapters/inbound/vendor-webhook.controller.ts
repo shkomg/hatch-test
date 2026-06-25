@@ -11,9 +11,10 @@ import {
   INGEST_METERING_TELEMETRY_PORT,
   type IngestMeteringTelemetryPort,
 } from "@hatch/contracts";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
 
-import { VendorWebhookDtoPipe } from "./vendor-webhook-dto.pipe.js";
-import { VendorWebhookDto } from "./vendor-webhook.dto.js";
+import { VendorWebhookDto } from "./dto/vendor-webhook.dto.js";
 
 @Controller("vendor/webhook")
 export class VendorWebhookController {
@@ -24,8 +25,9 @@ export class VendorWebhookController {
 
   @Post()
   @HttpCode(202)
-  async capture(@Body(VendorWebhookDtoPipe) body: VendorWebhookDto): Promise<void> {
-    const result = await this.ingestMeteringTelemetry.ingest(body.payload);
+  async capture(@Body() payload: unknown): Promise<void> {
+    const dto = await this.validatePayload(payload);
+    const result = await this.ingestMeteringTelemetry.ingest(dto);
 
     if (result === "INVALID_PAYLOAD") {
       throw new BadRequestException("Invalid vendor webhook payload");
@@ -34,5 +36,19 @@ export class VendorWebhookController {
     if (result === "UNKNOWN_MACHINE") {
       throw new NotFoundException("Unknown machine binding");
     }
+  }
+
+  private async validatePayload(payload: unknown): Promise<VendorWebhookDto> {
+    const dto = plainToInstance(VendorWebhookDto, payload);
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+
+    if (errors.length > 0) {
+      throw new BadRequestException("Invalid vendor webhook payload");
+    }
+
+    return dto;
   }
 }

@@ -7,7 +7,7 @@ export interface MeteringTelemetryIngress {
     idempotencyKey: string;
     occurredAt?: string;
 }
-export type MeteringTelemetryIngressResult = "ACCEPTED" | "UNKNOWN_MACHINE";
+export type MeteringTelemetryIngressResult = "ACCEPTED" | "UNKNOWN_MACHINE" | "INVALID_PAYLOAD";
 export interface AuthorizeResult {
     decision: "ALLOW" | "DENY";
     reason: string;
@@ -19,5 +19,5 @@ export interface CaptureVendPort {
     capture(command: CaptureVend): Promise<void>;
 }
 export interface IngestMeteringTelemetryPort {
-    ingest(payload: MeteringTelemetryIngress): Promise<MeteringTelemetryIngressResult>;
+    ingest(payload: unknown): Promise<MeteringTelemetryIngressResult>;
 }

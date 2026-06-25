@@ -85,7 +85,7 @@ We selected **Vitest** over Jest as our test runner.
 
 **Context:** The runtime database module previously fell back from `APP_DB_URL` to `DATABASE_URL`, which could accidentally connect the app with the admin/superuser path and bypass intended least-privilege execution.
 
-**Decision:** Require `APP_DB_URL` in runtime app startup (`ConfigModule.forRoot(validate)`), and in the runtime `DatabaseModule` pool factory. Remove any runtime fallback to `DATABASE_URL`.
+**Decision:** Require `APP_DB_URL` in runtime app startup (`ConfigModule.forRoot(validate)`), and in the runtime `DatabaseModule` pool factory. Remove any runtime fallback to `DATABASE_URL`, and fail startup unless `current_user` is exactly `app_user` with non-superuser/no-BYPASSRLS attributes.
 
 **Why:** Enforces non-superuser data path by default and prevents hidden privilege escalation from env drift.
 
@@ -94,6 +94,8 @@ We selected **Vitest** over Jest as our test runner.
 - Implicit role downgrade at runtime: adds complexity and still depends on initial privileged connectivity.
 
 ## ADR-009: Vendor dialect keys centralized to one outbound ACL surface
+
+**Status:** Superseded by ADR-010.
 
 **Context:** Vendor payload key names (`mdb_machine`, `dex_qty`, etc.) were present in multiple files (inbound DTOs and mock module), weakening anti-corruption guarantees.
 

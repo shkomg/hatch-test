@@ -40,9 +40,20 @@ describeIfDatabase("RLS cross-tenant isolation", () => {
     await seedVend(adminDatabaseUrl, operatorA, operatorAGraph.machineId, operatorAGraph.badgeId, "vend-a");
     await seedVend(adminDatabaseUrl, operatorB, operatorBGraph.machineId, operatorBGraph.badgeId, "vend-b");
 
+    const adminHandle = createTestDatabase(adminDatabaseUrl);
+    const adminRows = await adminHandle.db.select().from(schema.vends);
+    await adminHandle.pool.end();
+
+    expect(adminRows).toHaveLength(2);
+
     const rowsForA = await withTenant(db, operatorA, (tx) => tx.select().from(schema.vends));
     expect(rowsForA).toHaveLength(1);
     expect(rowsForA[0]?.operatorId).toBe(operatorA);
     expect(rowsForA[0]?.idempotencyKey).toBe("vend-a");
+
+    const rowsForB = await withTenant(db, operatorB, (tx) => tx.select().from(schema.vends));
+    expect(rowsForB).toHaveLength(1);
+    expect(rowsForB[0]?.operatorId).toBe(operatorB);
+    expect(rowsForB[0]?.idempotencyKey).toBe("vend-b");
   });
 });

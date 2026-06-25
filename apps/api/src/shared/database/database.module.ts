@@ -21,12 +21,15 @@ export const DATABASE_CLIENT = Symbol("DATABASE_CLIENT");
 					throw new Error("APP_DB_URL is required for the runtime database client");
 				}
 
+				const expectedRole = "app_user";
+
 				const pool = new Pool({ connectionString });
 				const result = await pool.query<{
+					roleName: string;
 					rolsuper: boolean;
 					rolbypassrls: boolean;
 				}>(
-					"select rolsuper, rolbypassrls from pg_roles where rolname = current_user",
+					"select current_user as \"roleName\", rolsuper, rolbypassrls from pg_roles where rolname = current_user",
 				);
 
 				const role = result.rows[0];
@@ -34,6 +37,11 @@ export const DATABASE_CLIENT = Symbol("DATABASE_CLIENT");
 				if (!role) {
 					await pool.end();
 					throw new Error("Unable to verify current database role for APP_DB_URL");
+				}
+
+				if (role.roleName !== expectedRole) {
+					await pool.end();
+					throw new Error(`APP_DB_URL role mismatch: expected ${expectedRole}, got ${role.roleName}`);
 				}
 
 				if (role.rolsuper || role.rolbypassrls) {

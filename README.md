@@ -39,6 +39,8 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
+`pnpm test:rls` is a hard proof command: it fails if `DATABASE_URL` or `APP_DB_URL` are missing, if no RLS tests execute, or if any RLS tests are skipped.
+
 ## DB-Backed Test Run
 
 ```bash
@@ -48,6 +50,7 @@ pnpm test
 ```
 
 The app role password is provisioned from `APP_DB_URL`; avoid committing real credentials and rotate any local default before shared environments.
+The runtime NestJS database client requires `APP_DB_URL` and does not fall back to `DATABASE_URL`.
 
 ## Endpoints
 

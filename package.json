@@ -10,7 +10,7 @@
     "build": "pnpm -r build",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:rls": "vitest run apps/api/test/rls.cross-tenant.spec.ts --sequence.concurrent=false",
+    "test:rls": "node scripts/run-rls-proof.mjs",
     "db:generate": "pnpm --filter @hatch/api exec drizzle-kit generate",
     "db:migrate": "pnpm --filter @hatch/api exec drizzle-kit migrate",
     "start": "pnpm --filter @hatch/api start"

@@ -19,7 +19,13 @@ export function requireDatabaseUrl(): string {
 }
 
 export function requireAppDatabaseUrl(): string {
-  return process.env.APP_DB_URL ?? requireDatabaseUrl();
+  const appDatabaseUrl = process.env.APP_DB_URL;
+
+  if (!appDatabaseUrl) {
+    throw new Error("APP_DB_URL is required for integration tests");
+  }
+
+  return appDatabaseUrl;
 }
 
 export async function provisionAppRole(

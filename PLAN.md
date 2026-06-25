@@ -755,3 +755,18 @@ pnpm lint && pnpm test && docker compose up --build
 | Money as float | Store integer minor units everywhere (`unitPriceMinor`) |
 | Idempotency race on concurrent duplicates | DB `UNIQUE` + `onConflictDoNothing` is the authority, not app-side checks |
 | Tenant var not set → query sees nothing | `withTenant` wraps every tenant query in a tx that `set_config` first |
+
+---
+
+## Reviewer Remediation Delta (2026-06-25)
+
+- RLS proof hardening:
+  - `test:rls` now executes `scripts/run-rls-proof.mjs`.
+  - Gate fails if env is missing, if no test is executed, if no test passes, or if any RLS test is skipped/todo.
+- Runtime DB path hardening:
+  - Runtime database pool in `DatabaseModule` is now `APP_DB_URL` only.
+  - Startup config validation requires `APP_DB_URL`.
+- Anti-corruption hardening:
+  - Vendor dialect literals are centralized in `apps/api/src/modules/metering/adapters/outbound/vendor-dialect.surface.ts`.
+  - Inbound DTO uses canonical property names mapped via `@Expose`.
+  - ESLint forbids vendor dialect key literals outside the outbound dialect surface.

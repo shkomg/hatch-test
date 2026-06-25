@@ -1,20 +1,22 @@
 import { IsInt, IsString, Min } from "class-validator";
 
+import { VENDOR_DIALECT_KEYS } from "../../outbound/vendor-dialect.surface.js";
+
 export class VendorTelemetryDto {
   @IsString()
-  mdb_machine!: string;
+  [VENDOR_DIALECT_KEYS.machineCode]!: string;
 
   @IsInt()
   @Min(1)
-  dex_qty!: number;
+  [VENDOR_DIALECT_KEYS.quantity]!: number;
 
   @IsInt()
   @Min(0)
-  vendor_price_cents!: number;
+  [VENDOR_DIALECT_KEYS.unitPriceMinor]!: number;
 
   @IsString()
-  vend_token!: string;
+  [VENDOR_DIALECT_KEYS.idempotencyKey]!: string;
 
   @IsString()
-  badge_ref!: string;
+  [VENDOR_DIALECT_KEYS.badgeRef]!: string;
 }

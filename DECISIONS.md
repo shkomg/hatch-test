@@ -66,3 +66,41 @@ We selected **Vitest** over Jest as our test runner.
 
 * **Ambiguity:** The glossary mentions "Unsettled" states for dropped consumption.
 * **Resolution:** As explicitly noted in the brief, this is out of scope for the 4-hour slice. The current implementation assumes all authorized dispenses result in a eventually-delivered vend telemetry event. Reconciling missed events is deferred to a future background worker.
+
+---
+
+## ADR-007: RLS proof command must fail when proof is not executed
+
+**Context:** The cross-tenant RLS test used conditional suite skipping when DB env vars were missing, so `pnpm test:rls` could appear successful while proving nothing.
+
+**Decision:** Replace direct Vitest invocation with `scripts/run-rls-proof.mjs`, which requires `DATABASE_URL` and `APP_DB_URL`, runs the targeted spec with JSON reporting, and fails if there are zero executed tests, zero passed tests, or any skipped/todo tests.
+
+**Why:** RLS verification is a security gate, not an optional smoke test. The command must be self-verifying and fail-closed.
+
+**Alternatives rejected:**
+- Keeping conditional `describe.skip` only: still allows silent pass when env is absent.
+- Relying only on `--passWithNoTests=false`: does not catch skipped suites where tests are discovered but not executed.
+
+## ADR-008: Runtime DB client is APP_DB_URL-only
+
+**Context:** The runtime database module previously fell back from `APP_DB_URL` to `DATABASE_URL`, which could accidentally connect the app with the admin/superuser path and bypass intended least-privilege execution.
+
+**Decision:** Require `APP_DB_URL` in runtime app startup (`ConfigModule.forRoot(validate)`), and in the runtime `DatabaseModule` pool factory. Remove any runtime fallback to `DATABASE_URL`.
+
+**Why:** Enforces non-superuser data path by default and prevents hidden privilege escalation from env drift.
+
+**Alternatives rejected:**
+- Soft fallback to `DATABASE_URL`: unsafe by default and easy to misconfigure.
+- Implicit role downgrade at runtime: adds complexity and still depends on initial privileged connectivity.
+
+## ADR-009: Vendor dialect keys centralized to one outbound ACL surface
+
+**Context:** Vendor payload key names (`mdb_machine`, `dex_qty`, etc.) were present in multiple files (inbound DTOs and mock module), weakening anti-corruption guarantees.
+
+**Decision:** Centralize vendor dialect key literals in one outbound file: `apps/api/src/modules/metering/adapters/outbound/vendor-dialect.surface.ts`. Inbound DTO properties are canonical and mapped via `@Expose(...)` to these keys. Add ESLint restriction so those literals are forbidden elsewhere under `apps/api/src/**`.
+
+**Why:** Keeps vendor vocabulary on the ACL rim and makes violations mechanically detectable during lint.
+
+**Alternatives rejected:**
+- Allowing repeated vendor literals in inbound/mock code: increases leakage risk over time.
+- Runtime-only convention without lint enforcement: drift-prone and review-dependent.

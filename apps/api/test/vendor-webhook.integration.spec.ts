@@ -1,7 +1,7 @@
 import "reflect-metadata";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { INestApplication } from "@nestjs/common";
+import { ValidationPipe, type INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { Test } from "@nestjs/testing";
 
@@ -38,6 +38,12 @@ describeIfDatabase("Vendor webhook integration", () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+      }),
+    );
     await app.init();
   });
 

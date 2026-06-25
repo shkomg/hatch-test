@@ -14,14 +14,34 @@ export const DATABASE_CLIENT = Symbol("DATABASE_CLIENT");
 		{
 			provide: DATABASE_POOL,
 			inject: [ConfigService],
-			useFactory: (configService: ConfigService) => {
-				const connectionString = configService.get<string>("APP_DB_URL") ?? configService.get<string>("DATABASE_URL");
+			useFactory: async (configService: ConfigService) => {
+				const connectionString = configService.get<string>("APP_DB_URL");
 
 				if (!connectionString) {
-					throw new Error("APP_DB_URL or DATABASE_URL is required");
+					throw new Error("APP_DB_URL is required for the runtime database client");
 				}
 
-				return new Pool({ connectionString });
+				const pool = new Pool({ connectionString });
+				const result = await pool.query<{
+					rolsuper: boolean;
+					rolbypassrls: boolean;
+				}>(
+					"select rolsuper, rolbypassrls from pg_roles where rolname = current_user",
+				);
+
+				const role = result.rows[0];
+
+				if (!role) {
+					await pool.end();
+					throw new Error("Unable to verify current database role for APP_DB_URL");
+				}
+
+				if (role.rolsuper || role.rolbypassrls) {
+					await pool.end();
+					throw new Error("APP_DB_URL must use a non-superuser role without BYPASSRLS");
+				}
+
+				return pool;
 			},
 		},
 		{

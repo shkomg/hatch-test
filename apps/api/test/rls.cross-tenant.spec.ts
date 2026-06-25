@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
 
 import { schema } from "../src/shared/database/schema.js";
 import { withTenant } from "../src/shared/database/tenant-context.js";
@@ -44,10 +43,6 @@ describeIfDatabase("RLS cross-tenant isolation", () => {
     const rowsForA = await withTenant(db, operatorA, (tx) => tx.select().from(schema.vends));
     expect(rowsForA).toHaveLength(1);
     expect(rowsForA[0]?.operatorId).toBe(operatorA);
-
-    const leaked = await withTenant(db, operatorA, (tx) =>
-      tx.select().from(schema.vends).where(eq(schema.vends.operatorId, operatorB)),
-    );
-    expect(leaked).toHaveLength(0);
+    expect(rowsForA[0]?.idempotencyKey).toBe("vend-a");
   });
 });

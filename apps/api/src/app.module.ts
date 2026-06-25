@@ -8,8 +8,16 @@ import { OperatorIdMiddleware } from "./shared/tenant/operator-id.middleware.js"
 import { TenantModule } from "./shared/tenant/tenant.module.js";
 import { VendorMockModule } from "./vendor-mock/vendor-mock.module.js";
 
+function validateEnvironment(config: Record<string, unknown>): Record<string, unknown> {
+  if (!config.APP_DB_URL) {
+    throw new Error("APP_DB_URL is required");
+  }
+
+  return config;
+}
+
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), TenantModule, DatabaseModule, AccessModule, MeteringModule, VendorMockModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }), TenantModule, DatabaseModule, AccessModule, MeteringModule, VendorMockModule],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

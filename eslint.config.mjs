@@ -7,6 +7,15 @@ export default tseslint.config(
     ignores: ["**/dist/**", "**/coverage/**", "**/migrations/**", "**/*.d.ts", "node_modules/**"],
   },
   js.configs.recommended,
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        console: "readonly",
+        process: "readonly",
+      },
+    },
+  },
   ...tseslint.configs.recommended,
   {
     files: ["**/*.ts"],
@@ -35,6 +44,13 @@ export default tseslint.config(
     },
     rules: {
       "boundaries/no-unknown-files": "off",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[value=/^(mdb_machine|dex_qty|vendor_price_cents|vend_token|badge_ref)$/]",
+          message: "Vendor dialect keys are restricted to the outbound ACL surface.",
+        },
+      ],
       "boundaries/element-types": [
         "error",
         {
@@ -50,5 +66,11 @@ export default tseslint.config(
         }
       ]
     }
+  },
+  {
+    files: ["apps/api/src/modules/metering/adapters/outbound/vendor-dialect.surface.ts"],
+    rules: {
+      "no-restricted-syntax": "off",
+    },
   }
 );

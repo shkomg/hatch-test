@@ -13,7 +13,7 @@ import { DATABASE_CLIENT } from "../../../../shared/database/database.module.js"
 import { machineBindings, schema } from "../../../../shared/database/schema.js";
 import { withTenant } from "../../../../shared/database/tenant-context.js";
 import { OperatorContextService } from "../../../../shared/tenant/operator-context.service.js";
-import type { VendorTelemetryDto } from "../inbound/dto/vendor-telemetry.dto.js";
+import type { CanonicalVendorTelemetry } from "./vendor-dialect.surface.js";
 
 type DatabaseClient = NodePgDatabase<typeof schema>;
 
@@ -26,7 +26,7 @@ export class VendorTelemetryAdapter {
     private readonly operatorContextService: OperatorContextService,
   ) {}
 
-  async ingest(raw: VendorTelemetryDto): Promise<"ACCEPTED" | "UNKNOWN_MACHINE"> {
+  async ingest(raw: CanonicalVendorTelemetry): Promise<"ACCEPTED" | "UNKNOWN_MACHINE"> {
     return withTenant(this.db, this.operatorContextService.getOperatorId(), async (tx) => {
       const [binding] = await tx
         .select({
@@ -34,7 +34,7 @@ export class VendorTelemetryAdapter {
           machineId: machineBindings.machineId,
         })
         .from(machineBindings)
-        .where(eq(machineBindings.vendorMachineCode, raw.mdb_machine))
+        .where(eq(machineBindings.vendorMachineCode, raw.machineCode))
         .limit(1);
 
       if (!binding) {
@@ -44,14 +44,14 @@ export class VendorTelemetryAdapter {
       await this.captureVend.capture({
         envelope: {
           tenantId: OperatorId(binding.operatorId),
-          idempotencyKey: raw.vend_token,
+          idempotencyKey: raw.idempotencyKey,
           schemaVersion: 1,
           occurredAt: new Date().toISOString(),
           payload: {
             machineId: MachineId(binding.machineId),
-            badgeId: BadgeId(raw.badge_ref),
-            quantity: raw.dex_qty,
-            unitPriceMinor: raw.vendor_price_cents,
+            badgeId: BadgeId(raw.badgeRef),
+            quantity: raw.quantity,
+            unitPriceMinor: raw.unitPriceMinor,
           },
         },
       });

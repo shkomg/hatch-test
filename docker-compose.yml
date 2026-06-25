@@ -21,7 +21,7 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
       APP_DB_URL: ${APP_DB_URL}
-      PORT: ${PORT:-3000}
+      PORT: ${PORT}
     ports:
-      - "3000:3000"
+      - "${PORT}:${PORT}"
     command: sh -c "pnpm db:migrate && node apps/api/scripts/provision-app-role.mjs && node apps/api/dist/main.js"

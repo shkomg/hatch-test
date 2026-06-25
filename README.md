@@ -25,7 +25,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The API listens on `http://localhost:3000`.
+The API listens on `http://localhost:${PORT}` from your `.env` file.
 The PostgreSQL admin role is exposed on `localhost:55432` to avoid common local `5432` collisions.
 
 ## Commands

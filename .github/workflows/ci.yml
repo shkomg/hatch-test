@@ -7,6 +7,20 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hatch
+          POSTGRES_PASSWORD: hatch
+          POSTGRES_DB: hatch
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd="pg_isready -U hatch -d hatch"
+          --health-interval=3s
+          --health-timeout=3s
+          --health-retries=20
     steps:
       - uses: actions/checkout@v4
 

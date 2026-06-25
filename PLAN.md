@@ -171,7 +171,7 @@ hatch/
 ```bash
 mkdir -p packages/contracts/src apps/api/src
 pnpm init
-corepack use pnpm@9
+corepack use pnpm@11.9.0
 printf 'packages:\n  - "packages/*"\n  - "apps/*"\n' > pnpm-workspace.yaml
 
 # contracts kernel

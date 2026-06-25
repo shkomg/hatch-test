@@ -5,7 +5,7 @@ Multi-tenant access and metering slice for the Hatch campus cashless-vending pla
 ## Requirements
 
 - Node.js 24
-- pnpm 9
+- pnpm 11
 - Docker
 
 ## Install
@@ -14,7 +14,7 @@ Multi-tenant access and metering slice for the Hatch campus cashless-vending pla
 source ~/.nvm/nvm.sh
 nvm use 24
 corepack enable
-corepack prepare pnpm@9.0.0 --activate
+corepack prepare pnpm@11.9.0 --activate
 pnpm install
 ```
 

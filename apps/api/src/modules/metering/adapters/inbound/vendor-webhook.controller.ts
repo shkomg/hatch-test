@@ -36,6 +36,10 @@ export class VendorWebhookController {
     if (result === "UNKNOWN_MACHINE") {
       throw new NotFoundException("Unknown machine binding");
     }
+
+    if (result === "UNKNOWN_BADGE") {
+      throw new NotFoundException("Unknown badge");
+    }
   }
 
   private async validatePayload(payload: unknown): Promise<VendorWebhookDto> {

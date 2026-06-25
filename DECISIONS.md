@@ -298,3 +298,64 @@
 **Alternatives rejected:**
 - A Bash + `curl` + `jq` script — would need `psql` seeding and raw `SET LOCAL` for the RLS proof, duplicating logic and adding a `jq` dependency.
 - A new Vitest suite — not a runnable presentation artifact and harder to narrate live.
+
+## ADR-023: Idempotency key uniqueness is scoped per operator, and vendor key uniqueness is assumed
+
+**Context:** A red-team probe showed that using the same idempotency key for two different vends (same operator, different machine/amount) causes the second to be silently dropped — both return `202`, but only the first row is persisted.
+
+**Decision:** Retain the `UNIQUE(operator_id, idempotency_key)` constraint and document the assumption explicitly: the idempotency key is a vendor-supplied, globally-unique-per-vend token (equivalent to a Nayax `vend_token` or a DEX audit sequence number). A given key will never legitimately be reused for a different vend within the same operator. This is a contract property of the vendor SDK, not a defensive invariant we need to enforce in app code.
+
+**Why:**
+- The `ON CONFLICT DO NOTHING` pattern is the authoritative exactly-once spine — it is safe only when keys identify a unique event. Vendors that provide such keys by design make the assumption hold.
+- Adding conflict-detection (compare stored payload vs. incoming) would be over-engineering for the in-scope slice and would require a schema extension and read-before-write.
+- The correctly-behaved idempotency semantic (same key + same payload = no-op) is already tested by the duplicate-delivery test.
+
+**Alternatives rejected:**
+- Extend the unique constraint to `(operator_id, idempotency_key, machine_id)` — would break the duplicate-delivery no-op for legitimate retries on the same vend.
+- Detect key reuse at the application layer with a read-before-write — adds a TOCTOU race and is over-engineering for the scope.
+- Document as a known gap without a position — insufficient; this is a contract assumption that reviewers and consumers need to understand.
+
+## ADR-024: Validate x-operator-id header format at middleware boundary
+
+**Context:** A missing or non-UUID `x-operator-id` header propagated through the middleware as `undefined`/garbage, then threw deep inside `OperatorContextService.getOperatorId()` → unhandled `Error` → NestJS default handler → `500 Internal Server Error`. This makes the server appear broken rather than communicating a client contract violation.
+
+**Decision:** Validate the `x-operator-id` header as a well-formed UUID at the `OperatorIdMiddleware` boundary and return `400 Bad Request` immediately if absent or malformed. Never advance to `next()` with an invalid context value.
+
+**Why:**
+- Input validation belongs at the ingress boundary (Part C of the assignment); a 500 on a client error violates that.
+- A 400 is deterministic and contract-communicating; a 500 is misleading, easy to flood, and masks the actual error in monitoring.
+- Note: `POST /authorize` previously had a deliberate "fail-closed on missing operator context" design (ADR-021). A 400 on a malformed/missing header is compatible — the operator cannot be identified, so the request is structurally invalid before the authorization decision is even attempted. Fail-closed behavior (DENY) is preserved for requests with a valid tenant context that fail the entitlement lookup.
+
+**Alternatives rejected:**
+- Keep the `500` and let the global exception filter handle it — communicates "server bug" not "bad client input."
+- Return `401 Unauthorized` — more appropriate when a credential is present but invalid; `400` is correct when the structural contract (UUID header) is violated.
+
+## ADR-025: Enforce badge tenant ownership at ACL boundary before vend capture
+
+**Context:** The vendor webhook ACL resolved a machine binding (RLS-scoped to the current operator) but passed the `badgeRef` field straight through to `CaptureVendUseCase` without verifying the badge belongs to the same operator. A cross-tenant badge UUID would produce a vend row with `operator_id = A` but `badge_id` owned by operator B — a cross-tenant data integrity breach not caught by the `vends` RLS policy alone.
+
+**Decision:** After resolving the machine binding in `VendorTelemetryAdapter.ingest()`, query the `badges` table within the same RLS-gated `withTenant` transaction for the incoming `badgeRef`. The RLS policy on `badges` (`operator_id = current_setting(...)`) naturally enforces tenant ownership — a foreign badge returns zero rows. Return `UNKNOWN_BADGE` → `404` if the badge is not found in the current operator's scope.
+
+**Why:**
+- Uses the existing RLS enforcement rather than adding a new app-layer `WHERE operator_id = ?` guard; the DB is the authority.
+- Keeps the check at the adapter boundary (the only place that knows about DB rows), consistent with hexagonal architecture.
+- `@IsUUID()` on `badgeRef` in the inbound DTO was also added to reject structurally invalid badge refs before they ever reach the adapter.
+
+**Alternatives rejected:**
+- Composite FK `(badge_id, operator_id)` on `vends` — would require a new migration and would surface as a DB constraint error rather than a clean 404; mixing DB enforcement with a degraded error path.
+- App-side `WHERE badge.operator_id = currentOperator` guard without RLS — weakens the multi-layer defence and risks becoming the sole enforcement point over time.
+
+## ADR-026: Add upper bounds and structural constraints to vendor webhook DTO
+
+**Context:** Accepting arbitrarily large `quantity` (e.g. `2147483647`) and `unitPriceMinor` values creates metric-poisoning and potential integer overflow risks; unbounded string fields accept arbitrarily long payloads.
+
+**Decision:** Add `@Max(9999)` on `quantity`, `@Max(1_000_000)` on `unitPriceMinor`, `@MaxLength(255)` on `externalMachineCode` and `idempotencyKey`, `@IsUUID()` on `badgeRef`, and `@MaxLength(64)` on `occurredAt`. All enforced at the DTO seam before any adapter logic runs.
+
+**Why:**
+- Follows the principle of validating at system boundaries (Part C). Values beyond these ceilings have no legitimate business meaning in a campus vending context.
+- `@IsUUID()` on `badgeRef` makes the structural contract explicit and prevents adapter-level DB errors from malformed IDs.
+- `@Max(9_999)` / `@Max(1_000_000)` are generous ceilings — no vending machine dispenses 10,000 items or prices a single item above $10,000.
+
+**Alternatives rejected:**
+- No upper bounds (status quo) — leaves the system open to metric poisoning and inadvertent overflows.
+- DB-level `CHECK` constraints — valid defence-in-depth but not a substitute for early rejection at the HTTP boundary.

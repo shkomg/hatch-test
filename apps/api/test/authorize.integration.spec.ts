@@ -61,4 +61,19 @@ describe("Authorize endpoint integration", () => {
       .expect(200)
       .expect({ decision: "DENY", reason: "NOT_ENTITLED" });
   });
+
+  it("rejects missing x-operator-id header with 400", async () => {
+    await request(app.getHttpServer())
+      .post("/authorize")
+      .send({ machineId: createOperatorId(), badgeId: createOperatorId() })
+      .expect(400);
+  });
+
+  it("rejects malformed (non-UUID) x-operator-id header with 400", async () => {
+    await request(app.getHttpServer())
+      .post("/authorize")
+      .set("x-operator-id", "not-a-uuid")
+      .send({ machineId: createOperatorId(), badgeId: createOperatorId() })
+      .expect(400);
+  });
 });

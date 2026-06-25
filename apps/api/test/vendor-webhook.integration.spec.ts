@@ -164,4 +164,120 @@ describeIfDatabase("Vendor webhook integration", () => {
       })
       .expect(400);
   });
+
+  it("rejects missing x-operator-id header with 400", async () => {
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .send({
+        externalMachineCode: "vendor-machine-1",
+        quantity: 1,
+        unitPriceMinor: 100,
+        idempotencyKey: "vend-header-test-1",
+        badgeRef: createOperatorId(),
+      })
+      .expect(400);
+  });
+
+  it("rejects malformed (non-UUID) x-operator-id header with 400", async () => {
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", "not-a-uuid")
+      .send({
+        externalMachineCode: "vendor-machine-1",
+        quantity: 1,
+        unitPriceMinor: 100,
+        idempotencyKey: "vend-header-test-2",
+        badgeRef: createOperatorId(),
+      })
+      .expect(400);
+  });
+
+  it("rejects quantity exceeding maximum with 400", async () => {
+    const operatorId = createOperatorId();
+
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorId)
+      .send({
+        externalMachineCode: "vendor-machine-1",
+        quantity: 10_000,
+        unitPriceMinor: 100,
+        idempotencyKey: "vend-max-qty-1",
+        badgeRef: createOperatorId(),
+      })
+      .expect(400);
+  });
+
+  it("rejects unitPriceMinor exceeding maximum with 400", async () => {
+    const operatorId = createOperatorId();
+
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorId)
+      .send({
+        externalMachineCode: "vendor-machine-1",
+        quantity: 1,
+        unitPriceMinor: 2_000_000,
+        idempotencyKey: "vend-max-price-1",
+        badgeRef: createOperatorId(),
+      })
+      .expect(400);
+  });
+
+  it("rejects idempotencyKey exceeding maximum length with 400", async () => {
+    const operatorId = createOperatorId();
+
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorId)
+      .send({
+        externalMachineCode: "vendor-machine-1",
+        quantity: 1,
+        unitPriceMinor: 100,
+        idempotencyKey: "a".repeat(256),
+        badgeRef: createOperatorId(),
+      })
+      .expect(400);
+  });
+
+  it("rejects badgeRef that is not a UUID with 400", async () => {
+    const operatorId = createOperatorId();
+
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorId)
+      .send({
+        externalMachineCode: "vendor-machine-1",
+        quantity: 1,
+        unitPriceMinor: 100,
+        idempotencyKey: "vend-bad-badge-ref-1",
+        badgeRef: "not-a-uuid",
+      })
+      .expect(400);
+  });
+
+  it("rejects cross-tenant badge reference with 404", async () => {
+    const operatorA = createOperatorId();
+    const operatorB = createOperatorId();
+
+    // Operator A owns the badge
+    const { badgeId: badgeFromA } = await seedOperatorGraph(adminDatabaseUrl, operatorA);
+
+    // Operator B owns the machine
+    const { machineId: machineOfB } = await seedOperatorGraph(adminDatabaseUrl, operatorB);
+    await seedMachineBinding(adminDatabaseUrl, operatorB, machineOfB, "vendor-machine-cross-badge");
+
+    // Send webhook as operator B but reference operator A's badge
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorB)
+      .send({
+        externalMachineCode: "vendor-machine-cross-badge",
+        quantity: 1,
+        unitPriceMinor: 100,
+        idempotencyKey: "vend-cross-badge-1",
+        badgeRef: badgeFromA,
+      })
+      .expect(404);
+  });
 });

@@ -13,7 +13,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Inject, Injectable } from "@nestjs/common";
 
 import { DATABASE_CLIENT } from "../../../../shared/database/database.module.js";
-import { machineBindings, schema } from "../../../../shared/database/schema.js";
+import { badges, machineBindings, schema } from "../../../../shared/database/schema.js";
 import { withTenant } from "../../../../shared/database/tenant-context.js";
 import { OperatorContextService } from "../../../../shared/tenant/operator-context.service.js";
 
@@ -133,6 +133,19 @@ export class VendorTelemetryAdapter implements IngestMeteringTelemetryPort {
 
       if (!binding) {
         return "UNKNOWN_MACHINE";
+      }
+
+      // Verify the badge exists and belongs to this operator.
+      // The RLS-gated query on `badges` naturally enforces tenant ownership —
+      // a badge from a different operator returns zero rows here.
+      const [badge] = await tx
+        .select({ id: badges.id })
+        .from(badges)
+        .where(eq(badges.id, canonicalPayload.badgeRef))
+        .limit(1);
+
+      if (!badge) {
+        return "UNKNOWN_BADGE";
       }
 
       await this.captureVend.capture({

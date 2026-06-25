@@ -9,7 +9,7 @@ export interface MeteringTelemetryIngress {
   occurredAt?: string;
 }
 
-export type MeteringTelemetryIngressResult = "ACCEPTED" | "UNKNOWN_MACHINE" | "INVALID_PAYLOAD";
+export type MeteringTelemetryIngressResult = "ACCEPTED" | "UNKNOWN_MACHINE" | "UNKNOWN_BADGE" | "INVALID_PAYLOAD";
 
 export interface AuthorizeResult {
   decision: "ALLOW" | "DENY";

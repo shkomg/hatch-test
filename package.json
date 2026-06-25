@@ -9,7 +9,7 @@
   "scripts": {
     "build": "pnpm -r build",
     "lint": "eslint .",
-    "test": "vitest run",
+    "test": "node scripts/run-test-suite.mjs",
     "test:rls": "node scripts/run-rls-proof.mjs",
     "db:generate": "pnpm --filter @hatch/api exec drizzle-kit generate",
     "db:migrate": "pnpm --filter @hatch/api exec drizzle-kit migrate",

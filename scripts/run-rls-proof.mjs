@@ -1,13 +1,10 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import "./require-node22.mjs";
+import { resolveTestEnv } from "./test-env.mjs";
 
-const requiredEnv = ["DATABASE_URL", "APP_DB_URL"];
-const missing = requiredEnv.filter((name) => !process.env[name]);
-
-if (missing.length > 0) {
-  throw new Error(`RLS proof requires ${missing.join(", ")} to be set`);
-}
+const env = resolveTestEnv(["DATABASE_URL", "APP_DB_URL"]);
 
 const outputPath = resolve(".tmp", "rls-proof-vitest.json");
 mkdirSync(dirname(outputPath), { recursive: true });
@@ -24,7 +21,7 @@ const args = [
   `--outputFile=${outputPath}`,
 ];
 
-const result = spawnSync(command, args, { stdio: "inherit", env: process.env });
+const result = spawnSync(command, args, { stdio: "inherit", env });
 
 if (result.status !== 0) {
   process.exit(result.status ?? 1);

@@ -7,10 +7,7 @@ import { describe, expect, it } from "vitest";
 import { DatabaseModule } from "../src/shared/database/database.module.js";
 import { requireDatabaseUrl } from "./setup-db.js";
 
-const hasDatabaseEnv = Boolean(process.env.DATABASE_URL);
-const describeIfDatabase = hasDatabaseEnv ? describe : describe.skip;
-
-describeIfDatabase("Runtime DB role identity guard", () => {
+describe("Runtime DB role identity guard", () => {
   it("fails startup when APP_DB_URL does not connect as app_user", async () => {
     const adminDatabaseUrl = requireDatabaseUrl();
     const pool = new Pool({ connectionString: adminDatabaseUrl });

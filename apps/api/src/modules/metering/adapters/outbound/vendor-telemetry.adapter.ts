@@ -1,6 +1,9 @@
 import {
   BadgeId,
   CAPTURE_VEND_PORT,
+  type IngestMeteringTelemetryPort,
+  type MeteringTelemetryIngress,
+  type MeteringTelemetryIngressResult,
   MachineId,
   OperatorId,
   type CaptureVendPort,
@@ -8,7 +11,6 @@ import {
 import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Inject, Injectable } from "@nestjs/common";
-import { IsInt, IsString, Min } from "class-validator";
 
 import { DATABASE_CLIENT } from "../../../../shared/database/database.module.js";
 import { machineBindings, schema } from "../../../../shared/database/schema.js";
@@ -25,45 +27,52 @@ const VENDOR_DIALECT_KEYS = {
   badgeRef: "badge_ref",
 } as const;
 
-export class VendorTelemetryDto {
-  @IsString()
-  [VENDOR_DIALECT_KEYS.machineCode]!: string;
-
-  @IsInt()
-  @Min(1)
-  [VENDOR_DIALECT_KEYS.quantity]!: number;
-
-  @IsInt()
-  @Min(0)
-  [VENDOR_DIALECT_KEYS.unitPriceMinor]!: number;
-
-  @IsString()
-  [VENDOR_DIALECT_KEYS.idempotencyKey]!: string;
-
-  @IsString()
-  [VENDOR_DIALECT_KEYS.badgeRef]!: string;
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
-export interface CanonicalVendorTelemetry {
-  machineCode: string;
-  quantity: number;
-  unitPriceMinor: number;
-  idempotencyKey: string;
-  badgeRef: string;
+function isString(value: unknown): value is string {
+  return typeof value === "string";
 }
 
-export function toCanonicalVendorTelemetry(dto: VendorTelemetryDto): CanonicalVendorTelemetry {
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
+function toCanonicalVendorTelemetry(payload: unknown): MeteringTelemetryIngress | null {
+  if (!isObject(payload)) {
+    return null;
+  }
+
+  const machineCode = payload[VENDOR_DIALECT_KEYS.machineCode];
+  const quantity = payload[VENDOR_DIALECT_KEYS.quantity];
+  const unitPriceMinor = payload[VENDOR_DIALECT_KEYS.unitPriceMinor];
+  const idempotencyKey = payload[VENDOR_DIALECT_KEYS.idempotencyKey];
+  const badgeRef = payload[VENDOR_DIALECT_KEYS.badgeRef];
+
+  if (!isString(machineCode) || !isPositiveInt(quantity) || !isNonNegativeInt(unitPriceMinor)) {
+    return null;
+  }
+
+  if (!isString(idempotencyKey) || !isString(badgeRef)) {
+    return null;
+  }
+
   return {
-    machineCode: dto[VENDOR_DIALECT_KEYS.machineCode],
-    quantity: dto[VENDOR_DIALECT_KEYS.quantity],
-    unitPriceMinor: dto[VENDOR_DIALECT_KEYS.unitPriceMinor],
-    idempotencyKey: dto[VENDOR_DIALECT_KEYS.idempotencyKey],
-    badgeRef: dto[VENDOR_DIALECT_KEYS.badgeRef],
+    externalMachineCode: machineCode,
+    quantity,
+    unitPriceMinor,
+    idempotencyKey,
+    badgeRef,
   };
 }
 
 @Injectable()
-export class VendorTelemetryAdapter {
+export class VendorTelemetryAdapter implements IngestMeteringTelemetryPort {
   constructor(
     @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     @Inject(CAPTURE_VEND_PORT) private readonly captureVend: CaptureVendPort,
@@ -71,7 +80,12 @@ export class VendorTelemetryAdapter {
     private readonly operatorContextService: OperatorContextService,
   ) {}
 
-  async ingest(raw: CanonicalVendorTelemetry): Promise<"ACCEPTED" | "UNKNOWN_MACHINE"> {
+  async ingest(payload: unknown): Promise<MeteringTelemetryIngressResult> {
+    const canonicalPayload = toCanonicalVendorTelemetry(payload);
+    if (!canonicalPayload) {
+      return "INVALID_PAYLOAD";
+    }
+
     return withTenant(this.db, this.operatorContextService.getOperatorId(), async (tx) => {
       const [binding] = await tx
         .select({
@@ -79,7 +93,7 @@ export class VendorTelemetryAdapter {
           machineId: machineBindings.machineId,
         })
         .from(machineBindings)
-        .where(eq(machineBindings.machineCode, raw.machineCode))
+        .where(eq(machineBindings.machineCode, canonicalPayload.externalMachineCode))
         .limit(1);
 
       if (!binding) {
@@ -89,14 +103,14 @@ export class VendorTelemetryAdapter {
       await this.captureVend.capture({
         envelope: {
           tenantId: OperatorId(binding.operatorId),
-          idempotencyKey: raw.idempotencyKey,
+          idempotencyKey: canonicalPayload.idempotencyKey,
           schemaVersion: 1,
-          occurredAt: new Date().toISOString(),
+          occurredAt: canonicalPayload.occurredAt ?? new Date().toISOString(),
           payload: {
             machineId: MachineId(binding.machineId),
-            badgeId: BadgeId(raw.badgeRef),
-            quantity: raw.quantity,
-            unitPriceMinor: raw.unitPriceMinor,
+            badgeId: BadgeId(canonicalPayload.badgeRef),
+            quantity: canonicalPayload.quantity,
+            unitPriceMinor: canonicalPayload.unitPriceMinor,
           },
         },
       });

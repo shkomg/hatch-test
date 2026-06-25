@@ -18,10 +18,7 @@ import {
   seedOperatorGraph,
 } from "./setup-db.js";
 
-const hasDatabaseEnv = Boolean(process.env.DATABASE_URL && process.env.APP_DB_URL);
-const describeIfDatabase = hasDatabaseEnv ? describe : describe.skip;
-
-describeIfDatabase("Vendor webhook integration", () => {
+describe("Vendor webhook integration", () => {
   let adminDatabaseUrl: string;
   let pool: ReturnType<typeof createTestDatabase>["pool"];
   let db: ReturnType<typeof createTestDatabase>["db"];
@@ -73,6 +70,32 @@ describeIfDatabase("Vendor webhook integration", () => {
     expect(rows[0]?.idempotencyKey).toBe("vend-token-1");
   });
 
+  it("treats concurrent duplicate deliveries as a no-op and returns 2xx for both", async () => {
+    const operatorId = createOperatorId();
+    const { machineId, badgeId } = await seedOperatorGraph(adminDatabaseUrl, operatorId);
+    await seedMachineBinding(adminDatabaseUrl, operatorId, machineId, "vendor-machine-concurrent");
+
+    const payload = {
+      mdb_machine: "vendor-machine-concurrent",
+      dex_qty: 1,
+      vendor_price_cents: 275,
+      vend_token: "vend-token-concurrent-1",
+      badge_ref: badgeId,
+    };
+
+    const [first, second] = await Promise.all([
+      request(app.getHttpServer()).post("/vendor/webhook").set("x-operator-id", operatorId).send(payload),
+      request(app.getHttpServer()).post("/vendor/webhook").set("x-operator-id", operatorId).send(payload),
+    ]);
+
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+
+    const rows = await withTenant(db, operatorId, (tx) => tx.select().from(schema.vends));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.idempotencyKey).toBe("vend-token-concurrent-1");
+  });
+
   it("rejects unknown machine bindings", async () => {
     const operatorId = createOperatorId();
     await seedOperatorGraph(adminDatabaseUrl, operatorId);
@@ -88,5 +111,20 @@ describeIfDatabase("Vendor webhook integration", () => {
         badge_ref: createOperatorId(),
       })
       .expect(404);
+  });
+
+  it("rejects malformed payloads with 400", async () => {
+    const operatorId = createOperatorId();
+
+    await request(app.getHttpServer())
+      .post("/vendor/webhook")
+      .set("x-operator-id", operatorId)
+      .send({
+        mdb_machine: "vendor-machine-2",
+        dex_qty: 0,
+        vendor_price_cents: -1,
+        vend_token: "vend-token-bad",
+      })
+      .expect(400);
   });
 });

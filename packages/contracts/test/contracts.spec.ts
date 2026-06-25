@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { AUTHORIZE_ACCESS_PORT, BadgeId, MachineId, OperatorId, VendId } from "../src/index.js";
+import {
+  AUTHORIZE_ACCESS_PORT,
+  BadgeId,
+  INGEST_METERING_TELEMETRY_PORT,
+  MachineId,
+  OperatorId,
+  VendId,
+} from "../src/index.js";
 
 describe("contracts scaffold", () => {
   it("creates branded identifier factories", () => {
@@ -12,5 +19,6 @@ describe("contracts scaffold", () => {
 
   it("exports core tokens", () => {
     expect(AUTHORIZE_ACCESS_PORT).toBeTypeOf("symbol");
+    expect(INGEST_METERING_TELEMETRY_PORT).toBeTypeOf("symbol");
   });
 });

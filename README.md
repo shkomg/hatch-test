@@ -34,6 +34,8 @@ The PostgreSQL admin role is exposed on `localhost:55432` to avoid common local 
 pnpm lint
 pnpm build
 pnpm test
+pnpm vitest run authorize-access
+pnpm vitest run capture-vend
 pnpm test:rls
 pnpm db:generate
 pnpm db:migrate

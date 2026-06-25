@@ -15,10 +15,7 @@ import {
   setBadgeActive,
 } from "./setup-db.js";
 
-const hasDatabaseEnv = Boolean(process.env.DATABASE_URL && process.env.APP_DB_URL);
-const describeIfDatabase = hasDatabaseEnv ? describe : describe.skip;
-
-describeIfDatabase("Authorize endpoint integration", () => {
+describe("Authorize endpoint integration", () => {
   let adminDatabaseUrl: string;
   let app: INestApplication;
 

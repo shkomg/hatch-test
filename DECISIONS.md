@@ -1,73 +1,92 @@
-## Tools selection and argumentation
+## ADR-001: Select Drizzle ORM for persistence and RLS-first modeling
 
-## 1. Database Access Layer: Selection of Drizzle ORM
-We selected **Drizzle ORM** over Prisma and TypeORM for this project. This choice was driven entirely by the non-negotiable requirements of Hexagonal Architecture and robust Row-Level Security (RLS).
+**Context:** The slice requires strict hexagonal boundaries, Postgres Row-Level Security as the tenancy guard, and DB-native idempotency behavior.
 
-### Justification:
-* **Preserving Domain Purity:** Hexagonal architecture mandates that the `domain/` layer must remain pure and free of database-vendor dependencies. Unlike Prisma (which generates heavy, monolithic types that leak into application layers), Drizzle uses modular, standard TypeScript objects. This allowed us to keep all database schema definitions isolated strictly inside `adapters/outbound/postgres/`, mapping them to pure domain aggregates through clean outbound ports.
-* **Declarative RLS As Code:** The requirements state that multi-tenant isolation must be enforced at the database layer via RLS. Drizzle is the only modern ORM that supports declarative Postgres RLS policies natively in TypeScript code via `pgPolicy()`. This eliminates the risk of silent failures caused by drift between the application schema and hand-written raw SQL migration scripts.
-* **Zero-Overhead Idempotency:** To support the `CaptureVendUseCase` requirement of a `UNIQUE` idempotency key with a fail-safe no-op, Drizzle allows us to write performant `ON CONFLICT DO NOTHING` SQL clauses natively within type-safe insert statements.
+**Decision:** Use Drizzle ORM for schema, query composition, and migration alignment.
 
-## 2. Migration Tooling: Drizzle-Kit
-We selected **drizzle-kit** as our migration runner. 
-* **Docker Composition Lifecycle:** It integrates flawlessly into our multi-stage Docker environment. Migrations are automatically generated from our TypeScript code and executed during the Docker container's bootstrap phase via an inline `npm run db:migrate` command, fulfilling the "run in 60 seconds" criteria.
+**Why:**
+- Keeps DB artifacts concentrated at adapter boundaries with straightforward TypeScript types.
+- Supports declarative RLS schema modeling and DB-first constraints.
+- Supports native idempotency inserts with `ON CONFLICT DO NOTHING`.
 
-## 3. Test Runner: Vitest
-We selected **Vitest** over Jest as our test runner.
+**Alternatives rejected:**
+- Prisma: heavier generated client surface and weaker fit for explicit RLS policy modeling in this slice.
+- TypeORM: broader runtime abstraction than needed for this constrained architecture-first assignment.
 
-### Justification:
-* **Decoupled Architecture Verification:** Vitest allowed us to verify our Hexagonal 'Dependency Rule' efficiently. Our `domain/` and `application/` unit tests execute with absolute zero framework overhead, verifying use-case policies (like the `BinaryEntitlementStrategy` fail-closed path) purely via mocked port interfaces.
-* **Native TypeScript Integration:** Vitest eliminates the fragile compilation layers traditionally associated with Jest (`ts-jest`), allowing instant type evaluation across our monorepo workspaces and shared `contracts` kernel.
-* **Deterministic Isolation for RLS Smoke Tests:** Because Postgres RLS testing relies heavily on request-scoped database sessions, concurrent data mutations can pollute transactional context. Vitest allows us to isolate our cross-tenant negative smoke tests sequentially, validating that Postgres securely denies access to unauthorized tenant records under strict user-story simulations.
+## ADR-002: Use drizzle-kit for up-only migration workflow
 
+**Context:** The assignment expects containerized startup and reproducible schema setup with minimal operational overhead.
 
-# User Stories & Edge Cases
+**Decision:** Use drizzle-kit as the migration generator/runner with up-only migrations for this time-boxed scope.
 
-**Context:** We need to account for the full spectrum of system behaviors, prioritizing the two non-negotiable rules: fail-closed authorization and exactly-once vend capture.
-**Decision:** Implementation will be driven by the following user stories, ensuring edge and margin cases are handled explicitly at the domain boundary.
+**Why:**
+- Maintains one schema source of truth in code.
+- Works cleanly with container bootstrap (`pnpm db:migrate`) and local workflows.
+- Satisfies assignment scope (up migrations only).
 
-**Access Context (Authorize):**
+**Alternatives rejected:**
+- Handwritten SQL-only migrations as primary source: higher drift risk from schema definitions.
+- More complex migration orchestration beyond assignment scope.
 
-* **Happy Path:** As an entitled user, when I tap my badge at a machine, the system verifies my active entitlement and commands a dispense.
-* **Edge Case (Fail-Closed):** As a user, if the authorization service cannot reach the database or times out, the system denies the dispense to prevent unrecoverable loss of goods.
-* **Edge Case (Unauthorized):** As a user with an inactive or revoked badge, when I tap the machine, the system denies the dispense and logs an audited denial.
-* **Margin Case (Cross-Tenant Badge):** As an operator, if a badge belonging to Operator B is tapped at my machine, the RLS policy prevents the system from reading the badge, resulting in a clean denial and logging an unrecognized badge.
+## ADR-003: Use Vitest for fast monorepo testing and deterministic RLS checks
 
-**Metering Context (Vend Capture):**
+**Context:** The project needs quick unit/integration feedback plus deterministic RLS proof execution.
 
-* **Happy Path:** As the system, when a valid vend event is received from the vendor webhook, I record it exactly once for future billing.
-* **Edge Case (Duplicate Delivery):** As the system, when the vendor network retries and delivers the exact same vend event (identical idempotency key), I treat the operation as a successful no-op and return a 200/204 to acknowledge receipt without double-counting.
-* **Margin Case (Concurrent Duplicates):** As the system, if two identical vend events arrive at the exact same millisecond, the database's `UNIQUE` constraint on the idempotency key rejects the second transaction, ensuring data integrity.
-* **Margin Case (Unknown Machine):** As the system, if telemetry arrives for a machine not mapped in the anti-corruption binding table, the event is rejected before entering the core domain.
+**Decision:** Use Vitest as the single test runner across contracts, unit tests, and integration specs.
 
----
+**Why:**
+- Fast TypeScript-native execution in workspace packages.
+- Supports clean unit tests for core use-cases without framework-heavy harnessing.
+- Supports explicit sequential execution for DB/RLS-sensitive proofs.
 
-# Unclarified Design & Architecture Assumptions
+**Alternatives rejected:**
+- Jest with extra transform/config layers for this scope.
+- Split test runners by test type, which adds unnecessary complexity.
 
-**Context:** The brief leaves certain operational mechanisms ambiguous, particularly around vendor integration and tenant resolution.
-**Decision:** I have made the following defensible assumptions to keep the scope contained while maintaining architectural purity.
+## ADR-004: Anchor behavior with explicit edge cases for fail-closed and exactly-once
 
-**Assumption 1: Tenant Context Resolution**
+**Context:** The brief emphasizes two non-negotiable behaviors: fail-closed authorization and never lose/double-count vends.
 
-* **Ambiguity:** How does the inbound HTTP request know which operator context to apply for the RLS policy?
-* **Resolution:** For this 4-hour slice, the inbound HTTP requests (e.g., the telemetry webhook) will include a header (e.g., `X-Operator-Id` or a specific API key) that an HTTP middleware extracts. This ID is then passed down to the Outbound Adapter layer to `SET LOCAL app.current_operator_id` in the database transaction, activating the RLS boundaries.
+**Decision:** Treat edge cases as first-class acceptance criteria in tests and adapter contracts: dependency-down deny, duplicate no-op, concurrent duplicate no-op, and unknown machine rejection.
 
-**Assumption 2: Vendor Mock Architecture**
+**Why:**
+- Prevents happy-path-only correctness claims.
+- Aligns implementation with monetary and safety-critical semantics.
+- Keeps risk-focused behavior visible in automated checks.
 
-* **Ambiguity:** The brief states "in-process mock vendor — no separate container" but requires an external vendor flow.
-* **Resolution:** I will implement a `MockVendorModule` within the NestJS application. It will run in the same Node process but will communicate with the core system purely through the public HTTP inbound ports (or simulated local HTTP calls). It will not share any code, types, or direct service injections with the core application, acting as a logical "black box" that happens to share the same runtime.
+**Alternatives rejected:**
+- Deferring edge-case handling to future iterations.
+- Handling duplicates with app-side pre-check only instead of DB authority.
 
-**Assumption 3: The Binding Table Location**
+## ADR-005: Tenant context is request-derived and enforced through DB session scope
 
-* **Ambiguity:** Where does the binding table (mapping vendor machine IDs to our canonical machine IDs) live?
-* **Resolution:** The binding table is exclusively owned by the `VendorTelemetryAdapter`. The core domain is entirely unaware of it. When the webhook receives a payload, the adapter queries this table, translates the payload into a canonical `VendCaptured` event, and passes it to the `CaptureVendUseCase` through the inbound port.
+**Context:** The assignment leaves tenant context transport under-specified while requiring DB-enforced isolation.
 
-**Assumption 4: "Sync Deadline" and Unsettled States**
+**Decision:** Resolve tenant/operator id from inbound request context and apply it transaction-locally with `SET LOCAL app.current_operator_id` via `withTenant`.
 
-* **Ambiguity:** The glossary mentions "Unsettled" states for dropped consumption.
-* **Resolution:** As explicitly noted in the brief, this is out of scope for the 4-hour slice. The current implementation assumes all authorized dispenses result in a eventually-delivered vend telemetry event. Reconciling missed events is deferred to a future background worker.
+**Why:**
+- Ensures RLS is the enforcement point at query time.
+- Prevents reliance on manual app-layer filtering as the primary guard.
+- Keeps context propagation explicit at adapter boundaries.
 
----
+**Alternatives rejected:**
+- Global mutable process-level tenant state.
+- Sole reliance on app-side `WHERE operator_id = ?` guards.
+
+## ADR-006: Keep vendor mock in-process and isolate vendor vocabulary at the ACL boundary
+
+**Context:** Scope requires an in-process mock vendor and strict anti-corruption boundaries.
+
+**Decision:** Implement mock vendor in-process for integration flow, with vendor dialect translation owned by the outbound ACL boundary, not by core domain/application.
+
+**Why:**
+- Meets scope without extra infrastructure.
+- Preserves ubiquitous language purity in core layers.
+- Keeps vendor coupling confined and reviewable.
+
+**Alternatives rejected:**
+- Separate vendor container for this slice (extra operational overhead).
+- Sharing vendor dialect types through domain/application layers.
 
 ## ADR-007: RLS proof command must fail when proof is not executed
 
@@ -75,70 +94,119 @@ We selected **Vitest** over Jest as our test runner.
 
 **Decision:** Replace direct Vitest invocation with `scripts/run-rls-proof.mjs`, which requires `DATABASE_URL` and `APP_DB_URL`, runs the targeted spec with JSON reporting, and fails if there are zero executed tests, zero passed tests, or any skipped/todo tests.
 
-**Why:** RLS verification is a security gate, not an optional smoke test. The command must be self-verifying and fail-closed.
+**Why:** Security verification is a hard gate and must fail closed.
 
 **Alternatives rejected:**
-- Keeping conditional `describe.skip` only: still allows silent pass when env is absent.
-- Relying only on `--passWithNoTests=false`: does not catch skipped suites where tests are discovered but not executed.
+- Keeping conditional `describe.skip` only.
+- Relying only on `--passWithNoTests=false`.
 
 ## ADR-008: Runtime DB client is APP_DB_URL-only
 
-**Context:** The runtime database module previously fell back from `APP_DB_URL` to `DATABASE_URL`, which could accidentally connect the app with the admin/superuser path and bypass intended least-privilege execution.
+**Context:** Runtime database config previously allowed fallback to `DATABASE_URL`, which could route app traffic through an admin path.
 
-**Decision:** Require `APP_DB_URL` in runtime app startup (`ConfigModule.forRoot(validate)`), and in the runtime `DatabaseModule` pool factory. Remove any runtime fallback to `DATABASE_URL`, and fail startup unless `current_user` is exactly `app_user` with non-superuser/no-BYPASSRLS attributes.
+**Decision:** Require `APP_DB_URL` at startup and in runtime pool construction; fail startup unless role identity is `app_user` and lacks superuser/BYPASSRLS privileges.
 
-**Why:** Enforces non-superuser data path by default and prevents hidden privilege escalation from env drift.
+**Why:** Enforces least-privilege by default and prevents hidden privilege escalation through env drift.
 
 **Alternatives rejected:**
-- Soft fallback to `DATABASE_URL`: unsafe by default and easy to misconfigure.
-- Implicit role downgrade at runtime: adds complexity and still depends on initial privileged connectivity.
+- Soft fallback to `DATABASE_URL`.
+- Runtime role downgrade mechanisms.
 
-## ADR-009: Vendor dialect keys centralized to one outbound ACL surface
+## ADR-009: Centralize vendor dialect keys at the ACL boundary
 
 **Status:** Superseded by ADR-010.
 
-**Context:** Vendor payload key names (`mdb_machine`, `dex_qty`, etc.) were present in multiple files (inbound DTOs and mock module), weakening anti-corruption guarantees.
+**Context:** Vendor payload keys were previously referenced from multiple locations, weakening anti-corruption containment.
 
-**Decision:** Centralize vendor dialect key literals in one outbound file: `apps/api/src/modules/metering/adapters/outbound/vendor-telemetry.adapter.ts`. Keep any vendor-to-canonical mapping helper in this same adapter file, and block vendor dialect literals elsewhere via ESLint.
+**Decision:** Centralize vendor dialect key literals to the outbound ACL surface and add guardrails to prevent spread.
 
-**Why:** Keeps vendor vocabulary on the ACL rim and makes violations mechanically detectable during lint.
+**Why:** Keeps vendor vocabulary on the edge and mechanically auditable.
 
 **Alternatives rejected:**
-- Allowing repeated vendor literals in inbound/mock code: increases leakage risk over time.
-- Runtime-only convention without lint enforcement: drift-prone and review-dependent.
+- Repeating vendor literals in inbound/mock files.
+- Relying on conventions without enforcement.
 
 ## ADR-010: Enforce strict single-file vendor dialect confinement in outbound ACL
 
-**Context:** The anti-corruption requirement states the vendor dialect must live in exactly one outbound adapter surface. The prior shape split dialect artifacts across `vendor-dialect.surface.ts` and inbound webhook DTO/controller imports, which made the boundary less strict even though literals were centralized.
+**Context:** The anti-corruption requirement demands vendor dialect terms live in exactly one outbound adapter surface.
 
-**Decision:** Move the vendor dialect keys, webhook DTO shape, and vendor-to-canonical mapping helper into one file: `apps/api/src/modules/metering/adapters/outbound/vendor-telemetry.adapter.ts`. Inbound webhook code now imports only canonical seams from that adapter file and no longer carries a separate vendor dialect file.
+**Decision:** Keep vendor dialect keys and translation helper in `apps/api/src/modules/metering/adapters/outbound/vendor-telemetry.adapter.ts` and keep inbound webhook DTO validation vendor-neutral.
 
-**Why:** This makes the anti-corruption boundary mechanically obvious and single-homed: one outbound adapter owns the translation vocabulary, reducing leakage risk and review ambiguity.
+**Why:** Makes boundary ownership explicit and prevents vocabulary leakage.
 
 **Alternatives rejected:**
-- Keeping a separate `vendor-dialect.surface.ts`: still split the dialect across files and references.
-- Duplicating vendor keys in inbound DTO/controller: directly violates strict confinement.
+- Separate dialect surface file.
+- Duplicated vendor keys in inbound adapters.
 
 ## ADR-011: Force app role security attributes on every provisioning run
 
-**Context:** Provisioning previously created hardened role attributes only when a role did not exist. Existing roles were only password-reset, allowing drift in security-critical attributes over time.
+**Context:** Existing roles could drift from hardened attributes when only create-if-missing logic was used.
 
-**Decision:** Make provisioning always execute a full `ALTER ROLE` baseline for the app role (LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOINHERIT, NOBYPASSRLS) along with password reset, after create-if-missing.
+**Decision:** Always apply the full app role baseline (`LOGIN`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOINHERIT`, `NOBYPASSRLS`) during provisioning, plus password reset.
 
-**Why:** Ensures repeatable least-privilege posture and prevents legacy or manually edited role settings from bypassing intended tenancy security controls.
+**Why:** Ensures repeatable least-privilege posture and remediates configuration drift.
 
 **Alternatives rejected:**
-- Create-if-missing only: does not remediate drift on existing environments.
-- Manual DBA runbooks for role correction: non-deterministic and easy to miss in CI/local bootstrap flows.
+- Create-if-missing only.
+- Manual DBA correction runbooks.
 
 ## ADR-012: Rename machine binding column to external_machine_code
 
-**Context:** We previously used `vendor_machine_code` for the machine binding primary key. That name leaks vendor-specific wording into shared database artifacts (`schema.ts`, migration SQL, snapshot metadata), while we now enforce stricter anti-corruption confinement where vendor vocabulary is single-homed in the outbound ACL adapter file.
+**Context:** `vendor_machine_code` leaked vendor vocabulary into shared schema artifacts.
 
-**Decision:** Rename the binding column and field to neutral naming: `external_machine_code` / `machineCode` in schema, migration, and migration metadata.
+**Decision:** Rename to neutral naming `external_machine_code` / `machineCode` in schema and migration artifacts.
 
-**Why:** Preserves technical meaning (external system machine identifier) without carrying `vendor_` vocabulary across shared infrastructure files, keeping the dialect boundary clearer and reviewer interpretation stricter.
+**Why:** Preserves meaning while keeping anti-corruption boundaries clearer.
 
 **Alternatives rejected:**
-- Keeping `vendor_machine_code`: semantically fine, but weaker under strict anti-corruption review criteria.
-- Introducing dual aliases in DB: adds complexity and migration noise for no functional gain.
+- Keep `vendor_machine_code`.
+- Add dual aliases.
+
+## ADR-013: Webhook ingress uses an explicit inbound port token
+
+**Context:** Webhook controller previously injected a concrete ACL adapter class, tightening coupling at the boundary.
+
+**Decision:** Introduce `IngestMeteringTelemetryPort` and `INGEST_METERING_TELEMETRY_PORT` in contracts, bind with `useExisting: VendorTelemetryAdapter`, and inject token in controller.
+
+**Why:** Preserves seam-first inbound wiring while retaining ACL ownership of translation.
+
+**Alternatives rejected:**
+- Keep concrete adapter injection in controller.
+- Move translation into inbound controller.
+
+## ADR-014: Metering use-case invokes a domain invariant seam before persistence
+
+**Context:** Capture flow previously persisted directly without explicit domain invariant enforcement point.
+
+**Decision:** Add `VendCapturePolicy` seam and require `CaptureVendUseCase` to call `assertCapturable` before `insertIfNew`.
+
+**Why:** Restores `use-case -> domain -> port` topology and centralizes invariants.
+
+**Alternatives rejected:**
+- Repository-only invariant handling.
+- Controller-only DTO invariant handling.
+
+## ADR-015: Authorize repository contract carries timeout guidance and fail-closed null semantics
+
+**Context:** Timeout and undecidable authorization semantics were implicit.
+
+**Decision:** Add `AuthorizeLookupOptions` and `DEFAULT_AUTHORIZE_LOOKUP_TIMEOUT_MS` to entitlement lookup contract; require undecidable outcomes to return `null` for deny-by-default behavior.
+
+**Why:** Makes fail-closed behavior explicit at the contract seam.
+
+**Alternatives rejected:**
+- Keep timeout behavior implicit in adapter internals.
+- Document timeout only in prose.
+
+## ADR-016: Deterministic DB security-proof command seam for clean environments
+
+**Context:** `pnpm test:rls` and default `pnpm test` had regressions where security-critical suites could depend on shell-exported env or skip silently.
+
+**Decision:** Add shared env resolver (`scripts/test-env.mjs`) consumed by command wrappers; resolve `DATABASE_URL` and `APP_DB_URL` via layered sources (`.env.example` -> `.env` -> process env) and remove env-gated skipping from security-critical specs.
+
+**Why:** Security-proof commands must be reproducible and fail closed by default.
+
+**Alternatives rejected:**
+- Keep conditional skips.
+- Keep strict manual env export without deterministic resolver.
+- Move security-critical checks off default test path.

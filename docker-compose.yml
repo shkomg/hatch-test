@@ -19,8 +19,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: ${DATABASE_URL}
-      APP_DB_URL: ${APP_DB_URL}
+      DATABASE_URL: postgres://hatch:${POSTGRES_PASSWORD}@postgres:5432/hatch
+      APP_DB_URL: postgres://app_user:${APP_DB_PASSWORD}@postgres:5432/hatch
       PORT: ${PORT}
     ports:
       - "${PORT}:${PORT}"

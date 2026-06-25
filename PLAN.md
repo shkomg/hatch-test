@@ -36,7 +36,7 @@ This is the executable build plan. Every phase carries an **explicit status**, t
 
 | Concern | Tool | Version (2026-06-25) | Why (see DECISIONS.md) |
 |---|---|---|---|
-| Runtime | Node.js | 22 LTS | Current LTS, native ESM + test isolation |
+| Runtime | Node.js | 24 LTS | Current LTS, native ESM + test isolation |
 | Package manager / monorepo | pnpm workspaces | 9.x | Lightweight, no Turborepo overhead for 2 packages |
 | Framework | NestJS | 11.x | Modular monolith, one module per bounded context |
 | ORM | Drizzle ORM | latest | Pure TS types, native `pgPolicy()` RLS, `onConflictDoNothing` |
@@ -150,7 +150,7 @@ hatch/
 
 | Phase | Goal | Status | Updated | Acceptance gate |
 |---|---|---|---|---|
-| P0 | Repo + workspace + tooling scaffold | ✅ | 2026-06-25 | `pnpm install`, `pnpm lint`, `pnpm test`, and `pnpm build` pass under Node 22 |
+| P0 | Repo + workspace + tooling scaffold | ✅ | 2026-06-25 | `pnpm install`, `pnpm lint`, `pnpm test`, and `pnpm build` pass under Node 24 |
 | P1 | ESLint boundaries — mechanical hexagon enforcement | ✅ | 2026-06-25 | Deliberate application → adapter import fails lint; clean repo lint passes after removal |
 | P2 | `contracts` shared kernel | ✅ | 2026-06-25 | `pnpm --filter @hatch/contracts build` passes; ids/events/ports/tokens exported |
 | P3 | DB schema + RLS + migrations | ✅ | 2026-06-25 | `pnpm db:migrate` applies; catalog check shows RLS and FORCE RLS on all tenant tables |
@@ -678,7 +678,7 @@ services:
 
 **`Dockerfile`** (single-stage — KISS; multi-stage explicitly out of scope):
 ```dockerfile
-FROM node:22-slim
+FROM node:24-slim
 WORKDIR /app
 RUN corepack enable
 COPY pnpm-workspace.yaml package.json ./

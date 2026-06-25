@@ -5,7 +5,7 @@ Source of truth: [ASSIGNMENT.md](../ASSIGNMENT.md) (spec) · [DECISIONS.md](../D
 
 # Stack (pinned)
 
-- **Runtime**: Node.js 22 LTS · **pnpm 9** workspaces (`packages/*`, `apps/*`).
+- **Runtime**: Node.js 24 LTS · **pnpm 9** workspaces (`packages/*`, `apps/*`).
 - **Framework**: NestJS 11 — modular monolith, one module per bounded context.
 - **ORM**: Drizzle ORM + **drizzle-kit** migrations (`up` only). Postgres 17.
 - **Tests**: Vitest 3. **Validation**: class-validator + class-transformer. **Config**: @nestjs/config.
